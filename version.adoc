@@ -24,6 +24,9 @@
 // start of each new release cycle.
 :doi: 10.5281/zenodo.24725268
 
+// Publishing entity shared by the CF documentation.
+:publisher: CF Community
+
 // -----------------------------------------------------------------------------
 // Derived release and editorial metadata
 // -----------------------------------------------------------------------------
