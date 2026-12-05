@@ -85,7 +85,7 @@ ifeval::["{doc-status}" == "FINAL"]
 // FINAL builds: keep release metadata stable and human-facing.
 :current-version: {version}
 :current-version-as-attribute: {version}
-:doi-text: link:{doi-link}[{doi}]
+:doi-text: DOI: link:{doi-link}[{doi}]
 :citability-note: Use the following reference to cite this version of the document:
 
 // Revision line (Asciidoctor): show the stable release date; keep remark empty.
