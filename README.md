@@ -13,12 +13,12 @@ As a prerequisite to getting involved, please review the community's code of [co
 The CF Conventions are changed by changing the source files in this repository.
 The rules for doing this are set forth in this repository's [`CONTRIBUTING.md`](https://github.com/cf-convention/cf-conventions?tab=contributing-ov-file#contributing-to-the-netcdf-cf-conventions) file.
 
-# Building the HTML
+# Building the documentation
 
 The source files are built into HTML automatically when changes are merged into this repository.
 The latest build of the specification is held in the `gh-pages` branch and can be seen [here](https://cfconventions.org/cf-conventions/cf-conventions.html).
 
-The following steps outline how to build the CF Conventions documentation into HTML and/or PDF format using AsciiDoc:
+The following steps outline how to build the CF Conventions documentation into HTML and/or PDF format using AsciiDoc and the provided Makefile:
 
 1. Ensure you have [Ruby](https://www.ruby-lang.org/) installed. (e.g. `sudo apt install ruby`)
 2. Ensure you have a recent version of [Asciidoctor](https://asciidoctor.org/) installed (e.g. `gem install asciidoctor`)
@@ -37,8 +37,6 @@ The following steps outline how to build the CF Conventions documentation into H
       `make conformance`
    - Remove built documents and clean build directories:
       `make clean`
-   - Build with the FINAL tag and a date stamp. Ensure you have manually updated the version in the `version.adoc` file before running this command. For FINAL builds, the release date must be provided explicitly:
-      `make CF_FINAL=True CF_FINAL_DATE=YYYY-MM-DD`
 
 Both HTML documents will have images embedded within `.html` file.
 
@@ -48,13 +46,100 @@ The built documents will be rendered in the `build` directory with the resulting
   - `build/conformance.html`
   - `build/conformance.pdf`
 
+The HTML version of the CF Conventions also requires the CSS and JavaScript files
+copied to `build/themes/` for light and dark theme switching.
+
 Ensure the built documents meet your requirements before publishing.
 
 See the [GitHub help](https://help.github.com/) pages and many other git/GitHub guides for more details on how to work with repos, forks, pull requests, etc.
 
+## Release metadata
+
+The file `version.adoc` acts as the single source of truth for the CF version number, canonical release date, and DOI. In particular, the following attributes are edited manually at the start of each new release
+cycle:
+
+- `version`
+- `release-date-iso`
+- `doi`
+
+All other release-related attributes (such as the human-readable display date or the citation year) are either derived from these values or injected by the build system (Makefile/CI). For ad-hoc local builds without the Makefile, sensible fallbacks are provided so that the document still renders consistently.
+
+## Build modes (DRAFT vs FINAL)
+
+By default, builds are produced in **DRAFT** mode, which is what you get from a normal call to `make`:
+
+~~~bash
+make
+~~~
+
+To produce a clean build intended for publication as an **official FINAL release**,
+set the environment variable `DOC_STATUS` to `FINAL`:
+
+~~~bash
+make clean
+DOC_STATUS=FINAL make
+~~~
+
+In FINAL mode:
+
+- the visible release date is derived from `release-date-iso`
+- the citation year used in the formal citation is fixed from the canonical release date
+- timestamps and other draft-only metadata are not shown
+
+### Advanced: Overriding the release date
+
+Normally you should not need to override the `release-date-iso` attribute. However, for testing or exceptional cases you may explicitly set the environment variable `RELEASE_DATE_ISO` when building in `FINAL` document status:
+
+~~~bash
+make clean
+DOC_STATUS=FINAL RELEASE_DATE_ISO="2026-02-16" make
+~~~
+
+The default value of `RELEASE_DATE_ISO` can be overridden through the environment
+or the Make command line.
+
+## Testing
+
+A basic link checker is available to validate external and internal (i.e. *fragments*) links in the generated HTML documents.
+
+To run the link check:
+  - `make test-links`
+
+This updates the HTML documents and runs `lychee` on the generated `build/cf-conventions.html` and `build/conformance.html`.
+
+A report, for both files, is written in the `tests/lychee.md` Markdown file.
+
+The command fails if broken links are detected.
+
+## Optional: reproducible build environment
+
+For convenience, a minimal `environment.yml` is provided to create a reproducible
+documentation build environment using `conda`/`mamba` from the `conda-forge`
+channel.
+
+This is optional and system packages (i.e. `apt`) or `RubyGems` can also be used.
+
+To create and activate the environment:
+  - `conda env create -f environment.yml`
+  - `conda activate cf-conventions-docs`
+
+However, `asciidoctor-pdf` is not available via `conda-forge`, and must be
+installed via RubyGems in the activated environment:
+  - `gem install asciidoctor-pdf`
+
+The `Makefile` checks for the required tools at build time and reports clear
+errors if any dependency is missing.
+
+To check that all build and testing tools are available:
+
+~~~bash
+make check-tools
+~~~
+
 ## Latest Spec Build
 
-Whenever a [pull request](https://github.com/cf-convention/cf-conventions/pulls) is merged, a [travis-ci build](https://travis-ci.org/github/cf-convention/cf-conventions) generates the latest specification draft and adds it to the [gh-pages branch here](https://github.com/cf-convention/cf-conventions/tree/gh-pages).
+Whenever a [pull request](https://github.com/cf-convention/cf-conventions/pulls) is merged, a [GitHub Actions workflow](https://github.com/cf-convention/cf-conventions/actions/workflows/build_and_deploy_docs.yml) generates the latest specification draft and publishes it to the [gh-pages branch](https://github.com/cf-convention/cf-conventions/tree/gh-pages).
+
 The gh-pages branch is deployed to github pages at the following documents:
 - https://cfconventions.org/cf-conventions/cf-conventions.html
 - https://cfconventions.org/cf-conventions/cf-conventions.pdf
