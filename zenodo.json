@@ -53,7 +53,7 @@
         "affiliation": "MIT"
       },
       {
-        "name": "H\u00f6ck, Heinke",
+        "name": "Höck, Heinke",
         "affiliation": "DKRZ",
         "orcid": "0000-0002-0131-1404"
       },
@@ -105,7 +105,7 @@
         "affiliation": "Corteva Agriscience"
       },
       {
-        "name": "K\u00f6lling, Tobias",
+        "name": "Kölling, Tobias",
         "affiliation": "Max Planck Institute for Meteorology"
       },
       {
@@ -125,7 +125,7 @@
         "affiliation": "OceanDataLab"
       },
       {
-        "name": "Herl\u00e9dan, Sylvain",
+        "name": "Herlédan, Sylvain",
         "affiliation": "OceanDataLab"
       },
       {
@@ -133,7 +133,7 @@
         "affiliation": "Puertos del Estado, Madrid"
       },
       {
-        "name": "B\u00e4rring, Lars",
+        "name": "Bärring, Lars",
         "affiliation": "SMHI and Lund University",
         "orcid": "0000-0001-7280-2502"
       },
@@ -157,10 +157,11 @@
       },
       {
         "name": "Massey, Neil",
-        "affiliation": "NCAS and STFC"
+        "affiliation": "NCAS and STFC",
+        "orcid": "0000-0003-1211-1341"
       },
       {
-        "name": "Cofi\u00f1o, Antonio S.",
+        "name": "Cofiño, Antonio S.",
         "affiliation": "Instituto de Fisica de Cantabria, CSIC-UC",
         "orcid": "0000-0001-7719-979X"
       },
@@ -174,20 +175,20 @@
         "affiliation": "Independent consultant"
       },
       {
-        "name": "Lorea García San Martín",
+        "name": "García San Martín, Lorea",
         "affiliation": "European Centre for Medium-Range Weather Forecasts",
         "orcid": "0000-0002-5963-6500"
       },
       {
-         "name": "James Anstey",
-         "affiliation": "Canadian Centre for Climate Modelling and Analysis (CCCma)",
+        "name": "Anstey, James",
+        "affiliation": "Canadian Centre for Climate Modelling and Analysis (CCCma)",
         "orcid": "0000-0001-6366-8647"
       },
       {
-        "name": "Hilawe Semunegus",
+        "name": "Semunegus, Hilawe",
         "affiliation": "NOAA's National Centers for Environmental Information (NCEI)",
         "orcid": "0000-0002-0393-8323"
-      },
+      }
     ],
     "related_identifiers": [
       {
