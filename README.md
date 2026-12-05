@@ -22,7 +22,7 @@ The following steps outline how to build the CF Conventions documentation into H
 
 1. Ensure you have [Ruby](https://www.ruby-lang.org/) installed. (e.g. `sudo apt install ruby`)
 2. Ensure you have a recent version of [Asciidoctor](https://asciidoctor.org/) installed (e.g. `gem install asciidoctor`)
-3. Ensure you have [Make](https://www.gnu.org/software/make/) installed. (e.g. `sudo apt install make`)
+3. Ensure you have [GNU Make](https://www.gnu.org/software/make/) installed (e.g. `sudo apt install make`). Version 4.3 or later is recommended for grouped target support. Avoid parallel builds with older versions.
 4. Clone the repository containing the AsciiDoc files. (e.g. `git clone git@github.com:cf-convention/cf-conventions.git`)
 5. There are different options to make the conventions and conformance documents:
    - (Default: Build all formats) HTML and PDF conventions and conformance documents: 

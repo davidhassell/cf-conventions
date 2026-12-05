@@ -173,6 +173,7 @@ endif
 .PHONY: check-tools-ruby check-tools-asciidoctor check-tools-asciidoctor-pdf
 .PHONY: check-tools-dot check-tools-python
 .PHONY: check-tools-lychee test-links
+.PHONY: check-tools-make
 
 all:  authors html pdf
 html: conventions-html conformance-html
@@ -180,7 +181,7 @@ pdf:  conventions-pdf conformance-pdf
 conventions: conventions-html conventions-pdf
 conformance: conformance-html conformance-pdf
 
-authors:          check-tools-python about-authors.adoc zenodo.json CITATION.cff
+authors:                             about-authors.adoc zenodo.json CITATION.cff
 figures:          check-tools-dot    $(addprefix images/, $(MAIN_DOC_IMG_BLD))
 
 conventions-html: check-tools-html   figures $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html
@@ -207,14 +208,17 @@ $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_INC) | $(CONF_DOC_BUILD_DIR)
 $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_INC) | $(CONF_DOC_BUILD_DIR)
 	$(ASCIIDOCTOR_PDF) --failure-level=WARN --verbose --trace -d book ${ASCIIDOCTOR_OPTS} $(CONF_DOC).adoc -D $(CONF_DOC_BUILD_DIR)
 
-about-authors.adoc: authors.adoc scripts/update_authors.py
-	$(PYTHON) scripts/update_authors.py --authors-adoc=authors.adoc --write-about-authors=about-authors.adoc
+# ------------------------------------------------------------
+# Author metadata generation
+# ------------------------------------------------------------
 
-zenodo.json: authors.adoc scripts/update_authors.py
-	$(PYTHON) scripts/update_authors.py --authors-adoc=authors.adoc --update-zenodo=zenodo.json
-
-CITATION.cff: authors.adoc scripts/update_authors.py
-	$(PYTHON) scripts/update_authors.py --authors-adoc=authors.adoc --update-citation=CITATION.cff
+# Generate all author metadata representations in a single invocation.
+about-authors.adoc zenodo.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
+	$(PYTHON) scripts/update_authors.py \
+	    --authors-adoc=authors.adoc \
+	    --write-about-authors=about-authors.adoc \
+	    --update-zenodo=zenodo.json \
+	    --update-citation=CITATION.cff
 
 $(BUILD_DIR):
 	mkdir -vp $(BUILD_DIR)
@@ -246,7 +250,7 @@ test-links: check-tools-lychee html
 # Tool checks
 check-tools:
 	@fail=0; \
-	for t in check-tools-ruby check-tools-asciidoctor check-tools-dot check-tools-asciidoctor-pdf check-tools-python check-tools-lychee; do \
+	for t in check-tools-make check-tools-ruby check-tools-asciidoctor check-tools-dot check-tools-asciidoctor-pdf check-tools-python check-tools-lychee; do \
 	  echo "== $$t =="; \
 	  if $(MAKE) -s $$t; then \
 	    echo "== OK"; \
@@ -314,4 +318,11 @@ check-tools-lychee:
 	@$(LYCHEE) --version >/dev/null 2>&1 || { \
 	  echo "ERROR: lychee not runnable."; exit 1; }
 
+check-tools-make:
+ifeq ($(filter grouped-target,$(.FEATURES)),)
+	@echo "WARNING: GNU Make $(MAKE_VERSION) does not support grouped targets."
+	@echo "         GNU Make 4.3 or later is recommended."
+	@echo "         Author metadata generation may run multiple times."
+	@echo "         Avoid parallel builds to prevent concurrent file updates."
+endif
 # ------------------------------------------------------------

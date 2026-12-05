@@ -4,7 +4,7 @@ channels:
   - conda-forge          # Main channel used for reproducible builds
 
 dependencies:
-  - make                 # Entry point for the documentation build workflow
+  - make>=4.3            # Entry point for the documentation build workflow
   - ruby=3.1             # Ruby runtime required by Asciidoctor
   - asciidoctor=2.0      # Core tool to build the CF documentation from AsciiDoc
   - graphviz             # Used to generate SVG figures from .gv files (dot)

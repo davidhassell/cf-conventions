@@ -58,7 +58,7 @@ jobs:
       - name: APT Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-yaml asciidoctor ruby-asciidoctor-pdf graphviz
+          sudo apt-get install -y python3-yaml asciidoctor ruby-asciidoctor-pdf graphviz make
 
       - name: Set Final Document Status
         if: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.set_final_tag == 'true') }}
