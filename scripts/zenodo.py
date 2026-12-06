@@ -6,10 +6,21 @@ import argparse
 import json
 import re
 from copy import deepcopy
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 from difflib import unified_diff
+import hashlib
+import os
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 
+FILES_LOCAL = Path('build/zenodo-files-local.json')
+
+RELEASE_FILES = (
+  'cf-conventions.pdf',
+  'conformance.pdf'
+)
 
 RECORD = Path('zenodo-record.json')
 VERSION = Path('version.adoc')
@@ -51,7 +62,10 @@ def read_version(path):
     if not attributes.get(key):
       raise ValueError(f'Missing release attribute: {key}')
 
-  date.fromisoformat(attributes['release-date-iso'])
+  release_date = attributes['release-date-iso']
+  parsed_date = datetime.strptime(release_date, '%Y-%m-%d').date()
+  if parsed_date.isoformat() != release_date:
+    raise ValueError(f'Invalid ISO release date: {release_date}')
 
   return attributes
 
@@ -191,6 +205,7 @@ def prepare_deposit(record):
 
   return deposit
 
+
 def normalize_record(remote):
   """Extract the persistent representation of an InvenioRDM record."""
 
@@ -273,19 +288,327 @@ def import_record(local, remote):
 
   return normalize_record(remote)
 
+
+def file_checksum(path):
+  """Calculate an MD5 checksum using the InvenioRDM format."""
+
+  digest = hashlib.md5()
+
+  with path.open('rb') as file:
+    for chunk in iter(lambda: file.read(1024 * 1024), b''):
+      digest.update(chunk)
+
+  return f'md5:{digest.hexdigest()}'
+
+
+def prepare_files(artifact_dir):
+  """Generate the inventory of local release artifacts."""
+
+  entries = []
+
+  for filename in RELEASE_FILES:
+    path = artifact_dir / filename
+
+    if not path.is_file():
+      raise ValueError(f'Missing release artifact: {path}')
+
+    size = path.stat().st_size
+
+    if size == 0:
+      raise ValueError(f'Empty release artifact: {path}')
+
+    entries.append({
+      'key': filename,
+      'size': size,
+      'checksum': file_checksum(path)
+    })
+
+  return {
+    'entries': entries
+  }
+
+
+def index_files(inventory):
+  """Index file entries by their deposit key."""
+
+  entries = {}
+
+  for entry in inventory['entries']:
+    key = entry['key']
+
+    if key in entries:
+      raise ValueError(f'Duplicate file key: {key}')
+
+    entries[key] = entry
+
+  return entries
+
+
+def compare_files(local, remote):
+  """Compare local artifacts with the remote file inventory."""
+
+  local_entries = index_files(local)
+  remote_entries = index_files(remote)
+
+  results = []
+
+  for key in sorted(local_entries.keys() | remote_entries.keys()):
+    local_file = local_entries.get(key)
+    remote_file = remote_entries.get(key)
+
+    if remote_file is None:
+      status = 'NEW'
+
+    elif local_file is None:
+      status = 'REMOTE_ONLY'
+
+    elif remote_file.get('status') != 'completed':
+      status = 'INCOMPLETE'
+
+    elif (
+      local_file['size'] == remote_file.get('size')
+      and local_file['checksum'] == remote_file.get('checksum')
+    ):
+      status = 'UNCHANGED'
+
+    else:
+      status = 'MODIFIED'
+
+    results.append({
+      'key': key,
+      'status': status,
+      'local': local_file,
+      'remote': remote_file
+    })
+
+  return results
+
+
+class NoRedirect(HTTPRedirectHandler):
+  """Prevent unexpected redirects of authenticated requests."""
+
+  def redirect_request(self, req, fp, code, msg, headers, newurl):
+    return None
+
+
+class ZenodoClient:
+  """Minimal REST client for Zenodo draft file operations."""
+
+  def __init__(self):
+    self.url = os.environ.get(
+      'ZENODO_URL', 'https://zenodo.org'
+    ).rstrip('/')
+
+    if self.url not in (
+      'https://zenodo.org',
+      'https://sandbox.zenodo.org'
+    ):
+      raise ValueError(f'Unsupported Zenodo URL: {self.url}')
+
+    self.token = os.environ.get('ZENODO_ACCESS_TOKEN')
+    self.record_id = os.environ.get('ZENODO_DEPOSIT_ID')
+
+    if not self.token:
+      raise ValueError('ZENODO_ACCESS_TOKEN is not defined.')
+
+    if not self.record_id or not self.record_id.isdigit():
+      raise ValueError('Invalid ZENODO_DEPOSIT_ID.')
+
+    self.draft_url = (
+      f'{self.url}/api/records/{self.record_id}/draft'
+    )
+
+    self.opener = build_opener(NoRedirect())
+
+  def request(self, method, url, data=None, content_type=None,
+              accept='application/json'):
+
+    headers = {
+      'Authorization': f'Bearer {self.token}',
+      'Accept': accept
+    }
+
+    if content_type:
+      headers['Content-Type'] = content_type
+
+    request = Request(
+      url,
+      data=data,
+      headers=headers,
+      method=method
+    )
+
+    try:
+      with self.opener.open(request, timeout=300) as response:
+        body = response.read()
+        print(f'{method} {url}: HTTP {response.status}')
+        return json.loads(body) if body else None
+
+    except HTTPError as error:
+      body = error.read().decode('utf-8', errors='replace')
+      raise ValueError(
+        f'{method} {url}: HTTP {error.code}\n{body}'
+      ) from error
+
+    except URLError as error:
+      raise ValueError(
+        f'{method} {url}: {error.reason}'
+      ) from error
+
+  def get_draft(self):
+    return self.request(
+      'GET',
+      self.draft_url,
+      accept='application/vnd.inveniordm.v1+json'
+    )
+
+  def get_files(self):
+    return self.request(
+      'GET',
+      f'{self.draft_url}/files'
+    )
+
+  def initialize_file(self, key):
+    return self.request(
+      'POST',
+      f'{self.draft_url}/files',
+      data=json.dumps([{'key': key}]).encode('utf-8'),
+      content_type='application/json'
+    )
+
+  def upload_content(self, key, content):
+    return self.request(
+      'PUT',
+      f'{self.draft_url}/files/{quote(key, safe="")}/content',
+      data=content,
+      content_type='application/octet-stream'
+    )
+
+  def commit_file(self, key):
+    return self.request(
+      'POST',
+      f'{self.draft_url}/files/{quote(key, safe="")}/commit'
+    )
+
+
+def upload_files(record, artifact_dir, inventory, execute=False):
+  """Upload new artifacts without replacing existing remote files."""
+
+  current = prepare_files(artifact_dir)
+
+  if current != inventory:
+    raise ValueError(
+      'Local artifacts differ from the inventory. '
+      'Regenerate the inventory first.'
+    )
+
+  client = ZenodoClient()
+
+  if str(record['id']) != client.record_id:
+    raise ValueError('ZENODO_DEPOSIT_ID does not match the local record.')
+
+  remote_record = client.get_draft()
+  validate_remote_record(record, remote_record)
+
+  if (
+    record['metadata']['version']
+    != remote_record['metadata'].get('version')
+  ):
+    raise ValueError('Release version mismatch.')
+
+  remote = client.get_files()
+  results = compare_files(inventory, remote)
+
+  print('\nUpload plan:')
+
+  for result in results:
+    print(f'{result["status"]:12} {result["key"]}')
+
+  blocked = [
+    result for result in results
+    if result['status'] in ('MODIFIED', 'INCOMPLETE')
+  ]
+
+  if blocked:
+    raise ValueError(
+      'Modified or incomplete remote files require manual resolution.'
+    )
+
+  if not execute:
+    print('\nDry run: no remote changes made.')
+    return
+
+  for result in results:
+    if result['status'] != 'NEW':
+      continue
+
+    key = result['key']
+    path = artifact_dir / key
+    expected = result['local']
+    content = path.read_bytes()
+
+    checksum = f'md5:{hashlib.md5(content).hexdigest()}'
+
+    if (
+      len(content) != expected['size']
+      or checksum != expected['checksum']
+    ):
+      raise ValueError(f'Artifact changed after inventory: {key}')
+
+    print(f'\nUploading {key}')
+
+    client.initialize_file(key)
+    client.upload_content(key, content)
+    client.commit_file(key)
+
+  print('\nVerifying remote inventory:')
+
+  remote = client.get_files()
+  results = compare_files(inventory, remote)
+
+  for result in results:
+    print(f'{result["status"]:12} {result["key"]}')
+
+  if any(
+    result['status'] not in ('UNCHANGED', 'REMOTE_ONLY')
+    for result in results
+  ):
+    raise ValueError('Remote file verification failed.')
+
+  print('\nAll expected artifacts verified successfully.')
+
+
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
 
   parser.add_argument(
     'command',
-    choices=('prepare', 'deposit', 'diff', 'import')
+    choices=(
+      'prepare',
+      'deposit',
+      'diff',
+      'import',
+      'files',
+      'files-diff',
+      'files-upload'
+    )
   )
+
   parser.add_argument('--remote', type=Path)
   parser.add_argument('--record', type=Path, default=RECORD)
   parser.add_argument('--version-adoc', type=Path, default=VERSION)
   parser.add_argument('--output', type=Path, default=DEPOSIT)
+  parser.add_argument('--artifact-dir', type=Path)
+  parser.add_argument('--inventory', type=Path, default=FILES_LOCAL)
+
+  mode = parser.add_mutually_exclusive_group()
+  mode.add_argument('--dry-run', action='store_true')
+  mode.add_argument('--execute', action='store_true')
 
   args = parser.parse_args()
+
+  if (args.dry_run or args.execute) and args.command != 'files-upload':
+    parser.error('--dry-run and --execute are only valid for files-upload.')
 
   try:
     record = read_json(args.record)
@@ -312,6 +635,38 @@ def main():
       elif args.command == 'import':
         record = import_record(record, remote)
         write_json(args.record, record)
+    elif args.command == 'files':
+      if args.artifact_dir is None:
+        raise ValueError('--artifact-dir is required.')
+
+      inventory = prepare_files(args.artifact_dir)
+      write_json(args.inventory, inventory)
+
+    elif args.command == 'files-diff':
+      if args.remote is None:
+        raise ValueError('--remote is required.')
+
+      local = read_json(args.inventory)
+      remote = read_json(args.remote)
+
+      for result in compare_files(local, remote):
+        print(f'{result["status"]:12} {result["key"]}')
+
+    elif args.command == 'files-upload':
+      if args.artifact_dir is None:
+        raise ValueError('--artifact-dir is required.')
+
+      inventory = read_json(args.inventory)
+
+      upload_files(
+        record,
+        args.artifact_dir,
+        inventory,
+        execute=args.execute
+      )
+
+    else:
+      raise ValueError(f'Unhandled command: {args.command}')
 
   except (OSError, ValueError, KeyError, TypeError) as error:
     parser.exit(1, f'ERROR: {error}\n')
