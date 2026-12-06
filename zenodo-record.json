@@ -943,8 +943,41 @@
   "files": {
     "enabled": true,
     "order": [],
-    "count": 0,
-    "total_bytes": 0,
-    "entries": {}
+    "count": 2,
+    "total_bytes": 7576908,
+    "entries": {
+      "conformance.pdf": {
+        "id": "37ff4cd5-0069-415d-9693-7f1bdf1ab4ad",
+        "checksum": "md5:815dac98735407e5eb67565351d7a0aa",
+        "ext": "pdf",
+        "size": 462953,
+        "mimetype": "application/pdf",
+        "storage_class": "L",
+        "key": "conformance.pdf",
+        "metadata": {
+          "width": 595,
+          "height": 842
+        },
+        "access": {
+          "hidden": false
+        }
+      },
+      "cf-conventions.pdf": {
+        "id": "3302e9cf-7514-442a-8a22-ed8a2bec9432",
+        "checksum": "md5:60cab81761d3bbcb3d7d3f0aad408c97",
+        "ext": "pdf",
+        "size": 7113955,
+        "mimetype": "application/pdf",
+        "storage_class": "L",
+        "key": "cf-conventions.pdf",
+        "metadata": {
+          "width": 595,
+          "height": 842
+        },
+        "access": {
+          "hidden": false
+        }
+      }
+    }
   }
 }
