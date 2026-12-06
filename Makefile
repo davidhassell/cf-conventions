@@ -51,9 +51,10 @@ PDF_THEME ?= default-theme-CF-version.yml
 
 TESTS_DIR ?= tests
 
+LYCHEE_CONFIG ?= .lychee/config.toml
 LYCHEE_TESTS ?= $(TESTS_DIR)/lychee.md
-LYCHEE_EXCLUDE ?= --exclude "https://doi.org/10.5281/zenodo.FFFFFF"
-LYCHEE_OPTIONS ?= --format markdown --mode plain --require-https --include-fragments --cache --cache-exclude-status '429, 500..600'
+LYCHEE_EXCLUDE ?=
+LYCHEE_OPTIONS ?=
 
 # -----------------------------------------------------------------------------
 # Build provenance metadata (may be overridden by CI)
@@ -235,8 +236,9 @@ images/%.svg: images/%.gv
 test-links: check-tools-lychee html
 	@mkdir -p $(TESTS_DIR)
 	@echo "Checking links with lychee..."
-	@$(LYCHEE) $(LYCHEE_OPTIONS) --output $(LYCHEE_TESTS) \
-	  $(LYCHEE_EXCLUDE)  \
+	@$(LYCHEE) --config "$(LYCHEE_CONFIG)" $(LYCHEE_OPTIONS) \
+	  --output "$(LYCHEE_TESTS)" \
+	  $(LYCHEE_EXCLUDE) \
 	  $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html \
 	  $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html; \
 	rc=$$?; \
