@@ -182,7 +182,7 @@ pdf:  conventions-pdf conformance-pdf
 conventions: conventions-html conventions-pdf
 conformance: conformance-html conformance-pdf
 
-authors:                             about-authors.adoc zenodo.json CITATION.cff
+authors:                             about-authors.adoc zenodo-record.json CITATION.cff
 figures:          check-tools-dot    $(addprefix images/, $(MAIN_DOC_IMG_BLD))
 
 conventions-html: check-tools-html   figures $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html
@@ -214,11 +214,11 @@ $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_INC) | $(CONF_DOC_BUILD_DIR)
 # ------------------------------------------------------------
 
 # Generate all author metadata representations in a single invocation.
-about-authors.adoc zenodo.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
+about-authors.adoc zenodo-record.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
 	$(PYTHON) scripts/update_authors.py \
 	    --authors-adoc=authors.adoc \
 	    --write-about-authors=about-authors.adoc \
-	    --update-zenodo=zenodo.json \
+	    --update-zenodo=zenodo-record.json \
 	    --update-citation=CITATION.cff
 
 $(BUILD_DIR):

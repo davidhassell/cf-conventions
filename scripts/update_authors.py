@@ -2,13 +2,13 @@
 
 """
 This script parses and validates the authors.adoc file to extract author
-metadata, update the "creators" section in zenodo.json, update the "authors"
+metadata, update the "creators" section in zenodo-record.json, update the "authors"
 section in CITATION.cff and generate the about-authors.adoc file.
 
 Purpose:
   1. Extracts and validates author names, affiliations and ORCID identifiers
      from authors.adoc.
-  2. Updates the "creators" section in zenodo.json.
+  2. Updates the "creators" section in zenodo-record.json.
   3. Updates the "authors" section in CITATION.cff.
   4. Generates about-authors.adoc to list original and additional authors.
 
@@ -74,18 +74,18 @@ Notes:
   - The type attribute is used internally to identify the authors of
     the original version of the CF Conventions. It defaults to
     "additional" and should not be specified when adding new authors.
-  - ORCID is optional. When provided, it is included in both zenodo.json
+  - ORCID is optional. When provided, it is included in both zenodo-record.json
     and CITATION.cff.
   - The affiliation is used in all three generated representations.
 
 Generated files:
   - about-authors.adoc is generated from scratch.
-  - zenodo.json is updated in place, preserving all metadata except
+  - zenodo-record.json is updated in place, preserving all metadata except
     the "creators" section.
   - CITATION.cff is updated in place, preserving all metadata except
     the "authors" section.
 
-  The existing zenodo.json and CITATION.cff files must contain valid
+  The existing zenodo-record.json and CITATION.cff files must contain valid
   JSON and YAML, respectively, before they can be updated.
 
   Running the script without output options validates authors.adoc
@@ -254,13 +254,24 @@ def parse_authors_adoc(authors_adoc_path):
     # Document author listing: retain the explicitly supplied display name.
     authors[author_type].append(f"{full_name}, {affiliation}")
 
-    # Zenodo creator metadata.
-    creator = {
+    # InvenioRDM creator metadata.
+    person_or_org = {
+      'type': 'personal',
       'name': f"{family_names}, {given_names}" if given_names else family_names,
-      'affiliation': affiliation
+      'given_name': given_names,
+      'family_name': family_names
     }
+
     if orcid:
-      creator['orcid'] = orcid
+      person_or_org['identifiers'] = [
+        {'scheme': 'orcid', 'identifier': orcid}
+      ]
+
+    creator = {
+      'person_or_org': person_or_org,
+      'affiliations': [{'name': affiliation}]
+    }
+
     creators.append(creator)
 
     # Citation File Format author metadata.
@@ -294,19 +305,133 @@ def generate_about_authors(adoc_output_path, authors):
         f"{len(authors['original'])} original authors and "
         f"{len(authors['additional'])} additional authors.")
 
+def creator_orcid(creator):
+  """Return the ORCID identifier of a creator, if available."""
+  identifiers = creator['person_or_org'].get('identifiers', [])
+  values = {
+    item['identifier']
+    for item in identifiers
+    if item.get('scheme') == 'orcid'
+  }
+
+  if len(values) > 1:
+    raise ValueError(f"Conflicting ORCID identifiers: {values}")
+
+  return next(iter(values), None)
+
+
+def creator_full_name(creator):
+  """Return a normalized full name for identity matching."""
+  person = creator['person_or_org']
+  name = f"{person.get('given_name', '')} {person.get('family_name', '')}"
+  return ' '.join(name.split()).casefold()
+
+
+def reconcile_zenodo_creators(existing_creators, local_creators):
+  """Reconcile author identities while preserving Zenodo enrichment."""
+  reconciled = []
+  matched = set()
+
+  for local in local_creators:
+    local_orcid = creator_orcid(local)
+    local_name = creator_full_name(local)
+
+    candidates = [
+      index
+      for index, existing in enumerate(existing_creators)
+      if (
+        local_orcid and local_orcid == creator_orcid(existing)
+      ) or (
+        local_name == creator_full_name(existing)
+      )
+    ]
+
+    if len(candidates) > 1:
+      raise ValueError(f"Ambiguous creator match: {local_name}")
+
+    if not candidates:
+      reconciled.append(local)
+      print(f"Adding creator: {local['person_or_org']['name']}")
+      continue
+
+    index = candidates[0]
+
+    if index in matched:
+      raise ValueError(f"Duplicate creator match: {local_name}")
+
+    matched.add(index)
+
+    existing = existing_creators[index]
+    existing_orcid = creator_orcid(existing)
+
+    if local_orcid and existing_orcid and local_orcid != existing_orcid:
+      raise ValueError(f"Conflicting ORCID for creator: {local_name}")
+
+    # Preserve existing creator metadata and enrichment.
+    creator = dict(existing)
+    person = dict(existing['person_or_org'])
+
+    # Author names are authoritative in authors.adoc.
+    person.update({
+      key: local['person_or_org'][key]
+      for key in ('type', 'name', 'given_name', 'family_name')
+    })
+
+    # Preserve identifiers and add the local ORCID if missing.
+    identifiers = list(person.get('identifiers', []))
+
+    if local_orcid and not existing_orcid:
+      identifiers.append({
+        'scheme': 'orcid',
+        'identifier': local_orcid
+      })
+
+    if identifiers:
+      person['identifiers'] = identifiers
+
+    creator['person_or_org'] = person
+
+    # Existing Zenodo affiliations are authoritative.
+    # Use authors.adoc only as a fallback.
+    if not creator.get('affiliations'):
+      creator['affiliations'] = local['affiliations']
+
+    reconciled.append(creator)
+
+  unmatched = [
+    creator['person_or_org']['name']
+    for index, creator in enumerate(existing_creators)
+    if index not in matched
+  ]
+
+  if unmatched:
+    raise ValueError(f"Unmatched existing creators: {unmatched}")
+
+  return reconciled
 
 def update_zenodo_json(zenodo_json_path, creators):
-  """Update only the creators section of an existing Zenodo JSON file."""
+  """Reconcile creators in an existing InvenioRDM record."""
   with open(zenodo_json_path, 'r', encoding='utf-8') as file:
     zenodo_data = json.load(file)
 
-  zenodo_data['metadata']['creators'] = creators
+  existing_creators = zenodo_data['metadata']['creators']
+
+  reconciled = reconcile_zenodo_creators(
+    existing_creators,
+    creators
+  )
+
+  if existing_creators == reconciled:
+    print(f"{zenodo_json_path}: creators unchanged.")
+    return
+
+  zenodo_data['metadata']['creators'] = reconciled
 
   with open(zenodo_json_path, 'w', encoding='utf-8') as file:
     json.dump(zenodo_data, file, indent=2, ensure_ascii=False)
     file.write('\n')
-  print(f"{zenodo_json_path} file updated successfully with {len(creators)} authors.")
 
+  print(f"{zenodo_json_path} updated with {len(reconciled)} authors.")
 
 def update_citation_cff(citation_cff_path, citation_authors):
   """Update only the authors section of an existing CITATION.cff file."""
@@ -326,7 +451,7 @@ def main():
     formatter_class=argparse.RawDescriptionHelpFormatter
   )
   parser.add_argument('--authors-adoc', default='authors.adoc', metavar='AUTHORS_ADOC_FILE', help='Path to the authors.adoc file (default: authors.adoc)')
-  parser.add_argument('--update-zenodo', nargs='?', const='zenodo.json', metavar='ZENODO_FILE', help='Path to the zenodo.json file (default: zenodo.json)')
+  parser.add_argument('--update-zenodo', nargs='?', const='zenodo-record.json', metavar='ZENODO_FILE', help='Path to the zenodo-record.json file (default: zenodo-record.json)')
   parser.add_argument('--write-about-authors', nargs='?', const='about-authors.adoc', metavar='ABOUT_AUTHORS_FILE', help='Path to the about-authors.adoc file (default: about-authors.adoc)')
   parser.add_argument('--update-citation', nargs='?', const='CITATION.cff', metavar='CITATION_FILE', help='Path to the CITATION.cff file (default: CITATION.cff)')
   args = parser.parse_args()

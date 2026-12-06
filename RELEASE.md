@@ -104,7 +104,7 @@ git push origin HEAD
 - Update the _doi:_ field with the pre-reserved DOI.
 
 
-## Update file **.zenodo.json**
+## Update file **zenodo-record.json**
 
 - Update the _"version"_ field with the new version.
 

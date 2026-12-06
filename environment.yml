@@ -10,5 +10,5 @@ dependencies:
   - graphviz             # Used to generate SVG figures from .gv files (dot)
   - python=3             # Required to run helper scripts (Python 3)
   - pyyaml               # Used by scripts/update_authors.py to update
-                         # zenodo.json and CITATION.cff
+                         # zenodo-record.json and CITATION.cff
   - lychee>=0.24.2       # Link checker used to validate hyperlinks in the docs
