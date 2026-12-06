@@ -159,6 +159,8 @@
 :author_24_affiliation: HDF Group
 
 :author_25: Anders{nbsp}Meier{nbsp}Soerensen
+:author_25_given_names: Anders Meier
+:author_25_family_names: Soerensen
 :author_25_affiliation: EUMETSAT
 
 :author_26: Lucile{nbsp}Gaultier
