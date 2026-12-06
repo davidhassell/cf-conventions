@@ -201,6 +201,8 @@
 :author_36_orcid: 0000-0001-8082-834X
 
 :author_37: Patrick{nbsp}Van{nbsp}Laake
+:author_37_given_names: Patrick
+:author_37_family_names: Van Laake
 :author_37_affiliation: Independent consultant
 
 :author_38: Lorea{nbsp}García{nbsp}San{nbsp}Martín
