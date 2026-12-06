@@ -468,6 +468,12 @@ class ZenodoClient:
       f'{self.draft_url}/files'
     )
 
+  def delete_file(self, key):
+    return self.request(
+      'DELETE',
+      f'{self.draft_url}/files/{quote(key, safe="")}'
+    )
+
   def initialize_file(self, key):
     return self.request(
       'POST',
@@ -491,8 +497,8 @@ class ZenodoClient:
     )
 
 
-def upload_files(record, artifact_dir, inventory, execute=False):
-  """Upload new artifacts without replacing existing remote files."""
+def upload_files(record, artifact_dir, inventory, execute=False, replace=False):
+  """Upload new artifacts and explicitly authorized replacements."""
 
   current = prepare_files(artifact_dir)
 
@@ -526,12 +532,14 @@ def upload_files(record, artifact_dir, inventory, execute=False):
 
   blocked = [
     result for result in results
-    if result['status'] in ('MODIFIED', 'INCOMPLETE')
+    if result['status'] == 'INCOMPLETE'
+    or (result['status'] == 'MODIFIED' and not replace)
   ]
 
   if blocked:
     raise ValueError(
-      'Modified or incomplete remote files require manual resolution.'
+      'Incomplete files require manual resolution; modified files '
+      'require --replace.'
     )
 
   if not execute:
@@ -539,7 +547,7 @@ def upload_files(record, artifact_dir, inventory, execute=False):
     return
 
   for result in results:
-    if result['status'] != 'NEW':
+    if result['status'] not in ('NEW', 'MODIFIED'):
       continue
 
     key = result['key']
@@ -555,11 +563,31 @@ def upload_files(record, artifact_dir, inventory, execute=False):
     ):
       raise ValueError(f'Artifact changed after inventory: {key}')
 
-    print(f'\nUploading {key}')
+    if result['status'] == 'MODIFIED':
+      # Recheck the target immediately before deleting it.
+      current_remote = index_files(client.get_files()).get(key)
+      previous = result['remote']
+      fields = ('key', 'id', 'status', 'size', 'checksum')
+      if current_remote is None or any(
+        current_remote.get(field) != previous.get(field)
+        for field in fields
+      ):
+        raise ValueError(f'Remote file changed after planning: {key}')
 
-    client.initialize_file(key)
-    client.upload_content(key, content)
-    client.commit_file(key)
+      print(f'\nReplacing {key}')
+      client.delete_file(key)
+    else:
+      print(f'\nUploading {key}')
+
+    try:
+      client.initialize_file(key)
+      client.upload_content(key, content)
+      client.commit_file(key)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+      raise ValueError(
+        f'Upload failed for {key}; inspect remote inventory before retrying. '
+        f'{error}'
+      ) from error
 
   print('\nVerifying remote inventory:')
 
@@ -604,11 +632,13 @@ def main():
   mode = parser.add_mutually_exclusive_group()
   mode.add_argument('--dry-run', action='store_true')
   mode.add_argument('--execute', action='store_true')
+  parser.add_argument('--replace', action='store_true',
+                      help='Allow replacement of modified draft files.')
 
   args = parser.parse_args()
 
-  if (args.dry_run or args.execute) and args.command != 'files-upload':
-    parser.error('--dry-run and --execute are only valid for files-upload.')
+  if (args.dry_run or args.execute or args.replace) and args.command != 'files-upload':
+    parser.error('--dry-run, --execute and --replace are only valid for files-upload.')
 
   try:
     record = read_json(args.record)
@@ -662,7 +692,8 @@ def main():
         record,
         args.artifact_dir,
         inventory,
-        execute=args.execute
+        execute=args.execute,
+        replace=args.replace
       )
 
     else:
