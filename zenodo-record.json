@@ -745,8 +745,8 @@
           "family_name": "García San Martín",
           "identifiers": [
             {
-              "scheme": "orcid",
-              "identifier": "0000-0002-5963-6500"
+              "identifier": "0000-0002-5963-6500",
+              "scheme": "orcid"
             }
           ]
         },
@@ -764,8 +764,8 @@
           "family_name": "Anstey",
           "identifiers": [
             {
-              "scheme": "orcid",
-              "identifier": "0000-0001-6366-8647"
+              "identifier": "0000-0001-6366-8647",
+              "scheme": "orcid"
             }
           ]
         },
@@ -783,8 +783,8 @@
           "family_name": "Semunegus",
           "identifiers": [
             {
-              "scheme": "orcid",
-              "identifier": "0000-0002-0393-8323"
+              "identifier": "0000-0002-0393-8323",
+              "scheme": "orcid"
             }
           ]
         },
@@ -797,7 +797,7 @@
     ],
     "title": "NetCDF Climate and Forecast (CF) Metadata Conventions",
     "publisher": "CF Community",
-    "publication_date": "2026-12-01",
+    "publication_date": "2026-12-04",
     "related_identifiers": [
       {
         "identifier": "https://cfconventions.org/",
@@ -818,7 +818,7 @@
         }
       },
       {
-        "identifier": "https://github.com/cf-convention/cf-conventions/tree/v1.13.0",
+        "identifier": "https://github.com/cf-convention/cf-conventions/tree/v1.14.0",
         "scheme": "url",
         "relation_type": {
           "id": "isderivedfrom",
@@ -836,7 +836,7 @@
         }
       },
       {
-        "identifier": "https://cfconventions.org/Data/cf-conventions/cf-conventions-1.13/cf-conventions.html",
+        "identifier": "https://cfconventions.org/Data/cf-conventions/cf-conventions-1.14/cf-conventions.html",
         "scheme": "url",
         "relation_type": {
           "id": "isidenticalto",
@@ -854,7 +854,7 @@
         }
       },
       {
-        "identifier": "https://cfconventions.org/Data/cf-conventions/cf-conventions-1.13/cf-conventions.pdf",
+        "identifier": "https://cfconventions.org/Data/cf-conventions/cf-conventions-1.14/cf-conventions.pdf",
         "scheme": "url",
         "relation_type": {
           "id": "isidenticalto",
@@ -872,7 +872,7 @@
         }
       },
       {
-        "identifier": "https://cfconventions.org/Data/cf-documents/requirements-recommendations/conformance-1.13.html",
+        "identifier": "https://cfconventions.org/Data/cf-documents/requirements-recommendations/conformance-1.14.html",
         "scheme": "url",
         "relation_type": {
           "id": "isidenticalto",
@@ -890,7 +890,7 @@
         }
       },
       {
-        "identifier": "https://cfconventions.org/Data/cf-documents/requirements-recommendations/conformance-1.13.pdf",
+        "identifier": "https://cfconventions.org/Data/cf-documents/requirements-recommendations/conformance-1.14.pdf",
         "scheme": "url",
         "relation_type": {
           "id": "isidenticalto",
@@ -908,6 +908,7 @@
         }
       }
     ],
+    "version": "1.14",
     "rights": [
       {
         "id": "cc0-1.0",
