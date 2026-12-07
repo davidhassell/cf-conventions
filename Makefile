@@ -45,6 +45,16 @@ ASCIIDOCTOR_PDF ?= $(RUBY) -S asciidoctor-pdf
 PYTHON ?= python3
 DOT ?= dot
 LYCHEE ?= lychee
+
+# Zenodo editorial workflow (independent of the build directory)
+ZENODO_DIR ?= .zenodo-work
+ZENODO_ARTIFACT_DIR ?= $(BUILD_DIR)
+ZENODO_DRY_RUN ?= 0
+ZENODO_MODE = $(if $(filter 1,$(ZENODO_DRY_RUN)),--dry-run,--execute)
+ZENODO = $(PYTHON) scripts/zenodo.py --artifact-dir="$(ZENODO_ARTIFACT_DIR)" \
+	--remote="$(ZENODO_DIR)/zenodo-record-draft-remote.json" \
+	--remote-files="$(ZENODO_DIR)/zenodo-files-remote.json" \
+	--output="$(ZENODO_DIR)/zenodo-record-draft-deposit.json"
 # ------------------------------------------------------------
 # PDF theme used by asciidoctor-pdf
 PDF_THEME ?= default-theme-CF-version.yml
@@ -87,7 +97,7 @@ endif
 # Revision id (tag-aware, includes -dirty when applicable)
 ifeq ($(BUILD_REVISION),AUTO)
   BUILD_REVISION != git describe --tags --always --dirty 2>/dev/null || \
-                    git rev-parse --short HEAD
+                    git rev-parse --short HEAD 2>/dev/null || printf "%s\n" "UNKNOWN"
 endif
 
 # Best-effort ref name for humans (branch or tag). Can be overridden by CI.
@@ -176,13 +186,13 @@ endif
 .PHONY: check-tools-lychee test-links
 .PHONY: check-tools-make
 
-all:  authors html pdf
+all:  metadata html pdf
 html: conventions-html conformance-html
 pdf:  conventions-pdf conformance-pdf
 conventions: conventions-html conventions-pdf
 conformance: conformance-html conformance-pdf
 
-authors:                             about-authors.adoc zenodo.json CITATION.cff
+authors:                             about-authors.adoc zenodo-record.json CITATION.cff
 figures:          check-tools-dot    $(addprefix images/, $(MAIN_DOC_IMG_BLD))
 
 conventions-html: check-tools-html   figures $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html
@@ -214,12 +224,66 @@ $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_INC) | $(CONF_DOC_BUILD_DIR)
 # ------------------------------------------------------------
 
 # Generate all author metadata representations in a single invocation.
-about-authors.adoc zenodo.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
+about-authors.adoc zenodo-record.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
 	$(PYTHON) scripts/update_authors.py \
 	    --authors-adoc=authors.adoc \
 	    --write-about-authors=about-authors.adoc \
-	    --update-zenodo=zenodo.json \
+	    --update-zenodo=zenodo-record.json \
 	    --update-citation=CITATION.cff
+
+# Zenodo editorial workflow
+.PHONY: metadata zenodo-prepare zenodo-files zenodo-fetch zenodo-diff
+.PHONY: zenodo-import zenodo-deposit zenodo-metadata-upload
+.PHONY: zenodo-files-diff zenodo-files-upload zenodo-verify zenodo-record
+
+metadata: zenodo-prepare
+
+zenodo-prepare: authors | check-tools-python
+	$(ZENODO) prepare
+
+zenodo-files:
+	$(ZENODO) files
+
+zenodo-fetch:
+	$(ZENODO) fetch
+
+zenodo-diff:
+	$(ZENODO) diff
+
+zenodo-import:
+	$(ZENODO) import
+
+zenodo-deposit:
+	$(ZENODO) deposit
+
+zenodo-metadata-upload:
+	$(ZENODO) metadata-upload $(ZENODO_MODE) --replace --prune
+
+zenodo-files-diff:
+	$(ZENODO) files-diff
+
+zenodo-files-upload:
+	$(ZENODO) files-upload $(ZENODO_MODE) --replace --prune
+
+zenodo-verify:
+	$(ZENODO) verify
+
+# Execute each step in order, even under make -j.
+zenodo-record:
+	$(MAKE) metadata
+	$(MAKE) zenodo-files
+	$(MAKE) zenodo-fetch
+	$(MAKE) zenodo-diff
+	$(MAKE) zenodo-import
+	$(MAKE) zenodo-deposit
+	$(MAKE) zenodo-files-diff
+	$(MAKE) zenodo-metadata-upload
+	$(MAKE) zenodo-files-upload
+ifneq ($(ZENODO_DRY_RUN),1)
+	$(MAKE) zenodo-fetch
+	$(MAKE) zenodo-verify
+	$(MAKE) zenodo-import
+endif
 
 $(BUILD_DIR):
 	mkdir -vp $(BUILD_DIR)

@@ -2,7 +2,7 @@
 
 # List of files to check
 AUTHORS_FILE="authors.adoc"
-DEPENDENT_FILES=("zenodo.json" "about-authors.adoc" "CITATION.cff")
+DEPENDENT_FILES=("zenodo-record.json" "about-authors.adoc" "CITATION.cff")
 
 # Check if authors.adoc is staged
 if git diff --cached --name-only | grep -q "$AUTHORS_FILE"; then
