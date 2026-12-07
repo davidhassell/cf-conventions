@@ -962,14 +962,14 @@
           "hidden": false
         }
       },
-      "conformance.pdf": {
-        "id": "ba7e5240-21a6-4144-8158-272fe87175f4",
+      "conformance-1.14.pdf": {
+        "id": "14719e56-2d54-48be-bbd0-ee05584a06d0",
         "checksum": "md5:714ba5bcdda00093ff12fa1a61be0bae",
         "ext": "pdf",
         "size": 462953,
         "mimetype": "application/pdf",
         "storage_class": "L",
-        "key": "conformance.pdf",
+        "key": "conformance-1.14.pdf",
         "metadata": {
           "width": 595,
           "height": 842
@@ -979,5 +979,19 @@
         }
       }
     }
-  }
+  },
+  "file_manifest": [
+    {
+      "local": "cf-conventions.pdf",
+      "key": "cf-conventions.pdf",
+      "size": 7113955,
+      "checksum": "md5:60cab81761d3bbcb3d7d3f0aad408c97"
+    },
+    {
+      "local": "conformance.pdf",
+      "key": "conformance-1.14.pdf",
+      "size": 462953,
+      "checksum": "md5:714ba5bcdda00093ff12fa1a61be0bae"
+    }
+  ]
 }

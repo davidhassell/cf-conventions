@@ -15,16 +15,13 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
-FILES_LOCAL = Path('build/zenodo-files-local.json')
-
-RELEASE_FILES = (
-  'cf-conventions.pdf',
-  'conformance.pdf'
-)
+WORK_DIR = Path(".zenodo-work")
+REMOTE = WORK_DIR / "zenodo-record-draft-remote.json"
+REMOTE_FILES = WORK_DIR / "zenodo-files-remote.json"
 
 RECORD = Path('zenodo-record.json')
 VERSION = Path('version.adoc')
-DEPOSIT = Path('build/zenodo-record-draft-deposit.json')
+DEPOSIT = WORK_DIR / 'zenodo-record-draft-deposit.json'
 
 
 def read_json(path):
@@ -115,6 +112,7 @@ def prepare_record(record, attributes):
     )
 
   metadata = record['metadata']
+  previous_version = metadata.get('version')
 
   metadata.update({
     'version': attributes['version'],
@@ -123,8 +121,27 @@ def prepare_record(record, attributes):
   })
 
   update_related_identifiers(metadata, attributes['version'])
+  update_file_manifest(record, attributes['version'], previous_version)
 
   return record
+
+
+def update_file_manifest(record, version, previous_version):
+  """Resolve CF release filenames, retaining explicitly configured artifacts."""
+  if 'file_manifest' not in record:
+    record['file_manifest'] = [
+      {'local': 'cf-conventions.pdf', 'key': 'cf-conventions.pdf'},
+      {'local': 'conformance.pdf', 'key': f'conformance-{version}.pdf'}
+    ]
+  for entry in record['file_manifest']:
+    old_key = entry['key']
+    if entry['local'] == 'conformance.pdf':
+      entry['key'] = f'conformance-{version}.pdf'
+    if previous_version != version or old_key != entry['key']:
+      entry.pop('size', None)
+      entry.pop('checksum', None)
+  release_files(record)
+
 
 
 def vocabulary_id(value):
@@ -254,6 +271,8 @@ def validate_remote_record(local, remote):
 def diff_records(local, remote):
   """Compare two persistent record representations."""
 
+  # Local-only configuration is not part of the remote record.
+  local = {key: value for key, value in local.items() if key != 'file_manifest'}
   local_lines = (
     json.dumps(local, indent=2, ensure_ascii=False, sort_keys=True) + '\n'
   ).splitlines(keepends=True)
@@ -275,18 +294,71 @@ def diff_records(local, remote):
     print('Local and remote records are identical.')
 
 
+def creator_identity(creator):
+  person = creator['person_or_org']
+  name = ' '.join((person.get('given_name', '') + ' ' +
+                   person.get('family_name', '')).split()).casefold()
+  ids = {i['identifier'] for i in person.get('identifiers', [])
+         if i.get('scheme') == 'orcid'}
+  if len(ids) > 1:
+    raise ValueError('Conflicting ORCID identifiers: ' + name)
+  return name, next(iter(ids), None)
+
+
+def enrich_creators(local, remote):
+  """Keep local names/order; merge matched remote author enrichment."""
+  result = deepcopy(local)
+  matched = set()
+  for author in remote:
+    name, orcid = creator_identity(author)
+    candidates = [i for i, c in enumerate(result)
+                  if (orcid and creator_identity(c)[1] == orcid)
+                  or creator_identity(c)[0] == name]
+    if len(candidates) != 1 or candidates[0] in matched:
+      raise ValueError('Unmatched or ambiguous remote creator: ' + name)
+    i = candidates[0]
+    matched.add(i)
+    creator = result[i]
+    local_orcid = creator_identity(creator)[1]
+    if orcid and local_orcid and orcid != local_orcid:
+      raise ValueError('Conflicting ORCID for creator: ' + name)
+    person = creator['person_or_org']
+    identifiers = list(person.get('identifiers', []))
+    for identifier in author['person_or_org'].get('identifiers', []):
+      if identifier not in identifiers:
+        identifiers.append(deepcopy(identifier))
+    if identifiers:
+      person['identifiers'] = identifiers
+    # Prefer remote enrichment, without losing locally known ROR affiliations.
+    affiliations = author.get('affiliations', [])
+    old = creator.get('affiliations', [])
+    if affiliations:
+      remote_ids = {a['id'] for a in affiliations if a.get('id')}
+      if not any(a.get('id') for a in old) or remote_ids:
+        creator['affiliations'] = deepcopy(affiliations)
+        creator['affiliations'].extend(deepcopy(a) for a in old
+            if a.get('id') and a['id'] not in remote_ids)
+  return result
+
+
 def import_record(local, remote):
-  """Import a reviewed remote draft into the local record."""
-
+  """Import remote-owned fields without overwriting local editorial choices."""
   validate_remote_record(local, remote)
-
-  if local['metadata']['version'] != remote['metadata'].get('version'):
-    raise ValueError('Release version mismatch.')
-
-  if len(local['metadata']['creators']) != len(remote['metadata']['creators']):
-    raise ValueError('Creator count mismatch. Review the differences first.')
-
-  return normalize_record(remote)
+  observed = normalize_record(remote)
+  merged = deepcopy(local)
+  for key in ('id', 'pids', 'parent', 'versions'):
+    merged[key] = observed[key]
+  merged['files'] = deepcopy(observed['files'])
+  merged['files']['enabled'] = local['files']['enabled']
+  merged['metadata']['creators'] = enrich_creators(
+    local['metadata']['creators'], observed['metadata']['creators'])
+  # Retain expanded vocabulary labels when the underlying editable value agrees.
+  desired = prepare_deposit(merged)['metadata']
+  actual = prepare_deposit(observed)['metadata']
+  for key in desired:
+    if key != 'creators' and key in actual and desired[key] == actual[key]:
+      merged['metadata'][key] = deepcopy(observed['metadata'][key])
+  return merged
 
 
 def file_checksum(path):
@@ -301,31 +373,69 @@ def file_checksum(path):
   return f'md5:{digest.hexdigest()}'
 
 
-def prepare_files(artifact_dir):
-  """Generate the inventory of local release artifacts."""
+def release_files(record):
+  """Validate the authoritative local-to-remote file manifest."""
+
+  manifest = record.get('file_manifest')
+  if not isinstance(manifest, list) or not manifest:
+    raise ValueError('A non-empty file_manifest is required in the record.')
+
+  files = {}
+  for entry in manifest:
+    if not isinstance(entry, dict) or not {'local', 'key'}.issubset(entry) or set(entry) - {'local', 'key', 'size', 'checksum'}:
+      raise ValueError('Each file_manifest entry requires local and key.')
+    local, key = entry['local'], entry['key']
+    if not isinstance(local, str) or not local or '\\' in local:
+      raise ValueError(f'Invalid local artifact path: {local!r}')
+    path = Path(local)
+    if path.is_absolute() or '..' in path.parts or path == Path('.'):
+      raise ValueError(f'Invalid local artifact path: {local!r}')
+    if (not isinstance(key, str) or not key or key in ('.', '..')
+        or '/' in key or '\\' in key or any(ord(c) < 32 for c in key)):
+      raise ValueError(f'Invalid remote file key: {key!r}')
+    if key in files:
+      raise ValueError(f'Duplicate manifest key: {key}')
+    files[key] = local
+
+  return files
+
+
+def prepare_files(artifact_dir, record):
+  """Generate an inventory from the record's explicit file manifest."""
 
   entries = []
-
-  for filename in RELEASE_FILES:
-    path = artifact_dir / filename
-
-    if not path.is_file():
-      raise ValueError(f'Missing release artifact: {path}')
-
+  root = artifact_dir.resolve()
+  for key, filename in release_files(record).items():
+    path = (root / filename).resolve()
+    if root not in path.parents or not path.is_file():
+      raise ValueError(f'Missing or out-of-tree release artifact: {path}')
     size = path.stat().st_size
-
     if size == 0:
       raise ValueError(f'Empty release artifact: {path}')
-
     entries.append({
-      'key': filename,
+      'local': filename,
+      'key': key,
       'size': size,
       'checksum': file_checksum(path)
     })
 
-  return {
-    'entries': entries
-  }
+  return {'entries': entries}
+
+
+def manifest_inventory(record):
+  release_files(record)
+  for entry in record['file_manifest']:
+    if (type(entry.get('size')) is not int or entry['size'] <= 0
+        or not re.fullmatch(r'md5:[0-9a-f]{32}', entry.get('checksum', ''))):
+      raise ValueError('Missing or invalid size/checksum for ' + entry['key'])
+  return {'entries': record['file_manifest']}
+
+
+def validate_artifacts(record, artifact_dir):
+  inventory = manifest_inventory(record)
+  if prepare_files(artifact_dir, record) != inventory:
+    raise ValueError('Local artifacts differ from the manifest. Run files to update it explicitly.')
+  return inventory
 
 
 def index_files(inventory):
@@ -462,6 +572,14 @@ class ZenodoClient:
       accept='application/vnd.inveniordm.v1+json'
     )
 
+  def update_draft(self, payload):
+    return self.request(
+      'PUT', self.draft_url,
+      data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+      content_type='application/json',
+      accept='application/vnd.inveniordm.v1+json'
+    )
+
   def get_files(self):
     return self.request(
       'GET',
@@ -497,51 +615,63 @@ class ZenodoClient:
     )
 
 
-def upload_files(record, artifact_dir, inventory, execute=False, replace=False):
-  """Upload new artifacts and explicitly authorized replacements."""
+def print_file_plan(results, prune=False):
+  for result in results:
+    key, status = result['key'], result['status']
+    action = ' -> DELETE' if status == 'REMOTE_ONLY' and prune else ''
+    print(f'{status:12} {key}{action}')
 
-  current = prepare_files(artifact_dir)
 
-  if current != inventory:
-    raise ValueError(
-      'Local artifacts differ from the inventory. '
-      'Regenerate the inventory first.'
-    )
+def recheck_file(client, result):
+  """Abort if a destructive operation's target changed after planning."""
+  key = result['key']
+  current = index_files(client.get_files()).get(key)
+  previous = result['remote']
+  fields = ('key', 'id', 'file_id', 'version_id', 'status', 'size', 'checksum')
+  if current is None or any(current.get(f) != previous.get(f) for f in fields):
+    raise ValueError(f'Remote file changed after planning: {key}')
 
+
+def checked_client(record):
   client = ZenodoClient()
-
   if str(record['id']) != client.record_id:
     raise ValueError('ZENODO_DEPOSIT_ID does not match the local record.')
+  remote = client.get_draft()
+  validate_remote_record(record, remote)
+  return client, remote
 
-  remote_record = client.get_draft()
-  validate_remote_record(record, remote_record)
 
-  if (
-    record['metadata']['version']
-    != remote_record['metadata'].get('version')
-  ):
-    raise ValueError('Release version mismatch.')
+def check_file_plan(results, replace, prune):
+  incomplete = [r['key'] for r in results if r['status'] == 'INCOMPLETE'
+                or (r['status'] == 'REMOTE_ONLY'
+                    and r['remote'].get('status') != 'completed')]
+  modified = [r['key'] for r in results if r['status'] == 'MODIFIED']
+  extras = [r for r in results if r['status'] == 'REMOTE_ONLY']
+  blockers = []
+  if incomplete:
+    blockers.append('Incomplete files require manual resolution: ' + ', '.join(incomplete))
+  if modified and not replace:
+    blockers.append('Modified files require --replace: ' + ', '.join(modified))
+  if extras and not prune:
+    blockers.append('Remote-only files require --prune: ' + ', '.join(r['key'] for r in extras))
+  if blockers:
+    raise ValueError('\n'.join(blockers))
+  return extras
 
-  remote = client.get_files()
-  results = compare_files(inventory, remote)
 
+def upload_files(record, artifact_dir, execute=False, replace=False, prune=False):
+  """Synchronize a draft to the exact manifest; dry-run by default."""
+  inventory = validate_artifacts(record, artifact_dir)
+  client, remote_record = checked_client(record)
+  if record['metadata']['version'] != remote_record['metadata'].get('version'):
+    if execute:
+      raise ValueError('Release version mismatch.')
+    print('Remote version differs; update metadata before executing.')
+
+  results = compare_files(inventory, client.get_files())
   print('\nUpload plan:')
-
-  for result in results:
-    print(f'{result["status"]:12} {result["key"]}')
-
-  blocked = [
-    result for result in results
-    if result['status'] == 'INCOMPLETE'
-    or (result['status'] == 'MODIFIED' and not replace)
-  ]
-
-  if blocked:
-    raise ValueError(
-      'Incomplete files require manual resolution; modified files '
-      'require --replace.'
-    )
-
+  print_file_plan(results, prune=prune)
+  extras = check_file_plan(results, replace, prune)
   if not execute:
     print('\nDry run: no remote changes made.')
     return
@@ -549,156 +679,138 @@ def upload_files(record, artifact_dir, inventory, execute=False, replace=False):
   for result in results:
     if result['status'] not in ('NEW', 'MODIFIED'):
       continue
-
     key = result['key']
-    path = artifact_dir / key
     expected = result['local']
+    root = artifact_dir.resolve()
+    path = (root / expected['local']).resolve()
+    if root not in path.parents:
+      raise ValueError(f'Artifact moved outside artifact directory: {key}')
     content = path.read_bytes()
-
     checksum = f'md5:{hashlib.md5(content).hexdigest()}'
-
-    if (
-      len(content) != expected['size']
-      or checksum != expected['checksum']
-    ):
+    if len(content) != expected['size'] or checksum != expected['checksum']:
       raise ValueError(f'Artifact changed after inventory: {key}')
-
     if result['status'] == 'MODIFIED':
-      # Recheck the target immediately before deleting it.
-      current_remote = index_files(client.get_files()).get(key)
-      previous = result['remote']
-      fields = ('key', 'id', 'status', 'size', 'checksum')
-      if current_remote is None or any(
-        current_remote.get(field) != previous.get(field)
-        for field in fields
-      ):
-        raise ValueError(f'Remote file changed after planning: {key}')
-
+      recheck_file(client, result)
       print(f'\nReplacing {key}')
       client.delete_file(key)
     else:
       print(f'\nUploading {key}')
-
     try:
       client.initialize_file(key)
       client.upload_content(key, content)
       client.commit_file(key)
     except (OSError, ValueError, KeyError, TypeError) as error:
-      raise ValueError(
-        f'Upload failed for {key}; inspect remote inventory before retrying. '
-        f'{error}'
-      ) from error
+      raise ValueError(f'Upload failed for {key}; inspect remote inventory '
+                       f'before retrying. {error}') from error
+
+  # Only remove extras once every expected file is verified.
+  if extras:
+    after_upload = compare_files(inventory, client.get_files())
+    if any(r['status'] not in ('UNCHANGED', 'REMOTE_ONLY') for r in after_upload):
+      raise ValueError('Expected files not verified; no extra files deleted.')
+    planned = {r['key'] for r in extras}
+    actual = {r['key'] for r in after_upload if r['status'] == 'REMOTE_ONLY'}
+    if planned != actual:
+      raise ValueError('Remote-only file set changed after planning; refusing to prune.')
+    validate_remote_record(record, client.get_draft())
+    for result in extras:
+      recheck_file(client, result)
+      print(f'\nRemoving remote-only file {result["key"]}')
+      client.delete_file(result['key'])
 
   print('\nVerifying remote inventory:')
+  results = compare_files(inventory, client.get_files())
+  print_file_plan(results)
+  if any(r['status'] != 'UNCHANGED' for r in results):
+    raise ValueError('Remote inventory does not exactly match the manifest.')
+  print('\nRemote inventory matches the manifest exactly.')
 
-  remote = client.get_files()
-  results = compare_files(inventory, remote)
 
-  for result in results:
-    print(f'{result["status"]:12} {result["key"]}')
+def metadata_upload(record, artifact_dir, payload, snapshot, execute=False,
+                    replace=False, prune=False):
+  """Preflight the entire file plan before changing draft metadata."""
+  inventory = validate_artifacts(record, artifact_dir)
+  if payload != prepare_deposit(record):
+    raise ValueError('Stale deposit payload. Run deposit again.')
+  client, remote = checked_client(record)
+  if normalize_record(remote) != normalize_record(snapshot):
+    raise ValueError('Remote draft changed since fetch. Fetch and import again.')
+  check_file_plan(compare_files(inventory, client.get_files()), replace, prune)
+  if payload == prepare_deposit(normalize_record(remote)):
+    print('Remote metadata unchanged.')
+  elif not execute:
+    print('Dry run: remote metadata would be updated.')
+  else:
+    updated = client.update_draft(payload)
+    validate_remote_record(record, updated)
+    if payload != prepare_deposit(normalize_record(updated)):
+      raise ValueError('Remote metadata differs after update; inspect draft.')
+    print('Remote metadata verified.')
 
-  if any(
-    result['status'] not in ('UNCHANGED', 'REMOTE_ONLY')
-    for result in results
-  ):
-    raise ValueError('Remote file verification failed.')
 
-  print('\nAll expected artifacts verified successfully.')
+def verify_record(record, remote, files):
+  validate_remote_record(record, remote)
+  if prepare_deposit(record) != prepare_deposit(normalize_record(remote)):
+    raise ValueError('Remote metadata does not match the local deposit payload.')
+  results = compare_files(manifest_inventory(record), files)
+  print_file_plan(results)
+  if any(r['status'] != 'UNCHANGED' for r in results):
+    raise ValueError('Remote files do not match the manifest.')
+  if remote.get('errors'):
+    raise ValueError('Remote draft reports validation errors.')
+  print('Remote metadata and file manifest verified.')
 
 
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
-
-  parser.add_argument(
-    'command',
-    choices=(
-      'prepare',
-      'deposit',
-      'diff',
-      'import',
-      'files',
-      'files-diff',
-      'files-upload'
-    )
-  )
-
-  parser.add_argument('--remote', type=Path)
+  parser.add_argument('command', choices=(
+    'prepare', 'deposit', 'fetch', 'diff', 'import', 'files',
+    'files-diff', 'metadata-upload', 'files-upload', 'verify'))
+  parser.add_argument('--remote', type=Path, default=REMOTE)
+  parser.add_argument('--remote-files', type=Path, default=REMOTE_FILES)
   parser.add_argument('--record', type=Path, default=RECORD)
   parser.add_argument('--version-adoc', type=Path, default=VERSION)
   parser.add_argument('--output', type=Path, default=DEPOSIT)
-  parser.add_argument('--artifact-dir', type=Path)
-  parser.add_argument('--inventory', type=Path, default=FILES_LOCAL)
-
+  parser.add_argument('--artifact-dir', type=Path, default=Path('build'))
   mode = parser.add_mutually_exclusive_group()
   mode.add_argument('--dry-run', action='store_true')
   mode.add_argument('--execute', action='store_true')
-  parser.add_argument('--replace', action='store_true',
-                      help='Allow replacement of modified draft files.')
-
+  parser.add_argument('--replace', action='store_true')
+  parser.add_argument('--prune', action='store_true')
   args = parser.parse_args()
-
-  if (args.dry_run or args.execute or args.replace) and args.command != 'files-upload':
-    parser.error('--dry-run, --execute and --replace are only valid for files-upload.')
+  if (args.dry_run or args.execute or args.replace or args.prune) and args.command not in ('files-upload', 'metadata-upload'):
+    parser.error('Write flags are only valid for upload operations.')
 
   try:
     record = read_json(args.record)
-
     if args.command == 'prepare':
-      attributes = read_version(args.version_adoc)
-      record = prepare_record(record, attributes)
-      write_json(args.record, record)
-
+      write_json(args.record, prepare_record(record, read_version(args.version_adoc)))
     elif args.command == 'deposit':
-      deposit = prepare_deposit(record)
-      write_json(args.output, deposit)
+      write_json(args.output, prepare_deposit(record))
+    elif args.command == 'fetch':
+      client, remote = checked_client(record)
+      files = client.get_files()
+      write_json(args.remote, remote)
+      write_json(args.remote_files, files)
     elif args.command in ('diff', 'import'):
-      if args.remote is None:
-        raise ValueError('--remote is required.')
-
       remote = read_json(args.remote)
-
       validate_remote_record(record, remote)
-
       if args.command == 'diff':
         diff_records(record, normalize_record(remote))
-
-      elif args.command == 'import':
-        record = import_record(record, remote)
-        write_json(args.record, record)
+      else:
+        write_json(args.record, import_record(record, remote))
     elif args.command == 'files':
-      if args.artifact_dir is None:
-        raise ValueError('--artifact-dir is required.')
-
-      inventory = prepare_files(args.artifact_dir)
-      write_json(args.inventory, inventory)
-
+      record['file_manifest'] = prepare_files(args.artifact_dir, record)['entries']
+      write_json(args.record, record)
     elif args.command == 'files-diff':
-      if args.remote is None:
-        raise ValueError('--remote is required.')
-
-      local = read_json(args.inventory)
-      remote = read_json(args.remote)
-
-      for result in compare_files(local, remote):
-        print(f'{result["status"]:12} {result["key"]}')
-
+      print_file_plan(compare_files(manifest_inventory(record), read_json(args.remote_files)))
+    elif args.command == 'metadata-upload':
+      metadata_upload(record, args.artifact_dir, read_json(args.output),
+                      read_json(args.remote), args.execute, args.replace, args.prune)
     elif args.command == 'files-upload':
-      if args.artifact_dir is None:
-        raise ValueError('--artifact-dir is required.')
-
-      inventory = read_json(args.inventory)
-
-      upload_files(
-        record,
-        args.artifact_dir,
-        inventory,
-        execute=args.execute,
-        replace=args.replace
-      )
-
-    else:
-      raise ValueError(f'Unhandled command: {args.command}')
-
+      upload_files(record, args.artifact_dir, args.execute, args.replace, args.prune)
+    elif args.command == 'verify':
+      verify_record(record, read_json(args.remote), read_json(args.remote_files))
   except (OSError, ValueError, KeyError, TypeError) as error:
     parser.exit(1, f'ERROR: {error}\n')
 
