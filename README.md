@@ -46,8 +46,10 @@ The built documents will be rendered in the `build` directory with the resulting
   - `build/conformance.html`
   - `build/conformance.pdf`
 
-The HTML version of the CF Conventions also requires the CSS and JavaScript files
-copied to `build/themes/` for light and dark theme switching.
+Both HTML documents include the CSS and JavaScript resources required for
+light and dark theme switching. They can be distributed as standalone HTML
+files and rendered without an Internet connection, using locally available
+system fonts.
 
 Ensure the built documents meet your requirements before publishing.
 

@@ -33,6 +33,16 @@ CONF_DOC_INC := conformance.adoc version.adoc
 # CSS/JS assets for HTML theme switching
 THEMES := themes/light-theme.css themes/dark-theme.css themes/theme-switcher.js
 
+# Embedded HTML resources generated for Asciidoctor
+DOCINFO_DIR := $(BUILD_DIR)/docinfo
+DOCINFO_FILES := $(DOCINFO_DIR)/docinfo.html \
+                 $(DOCINFO_DIR)/docinfo-footer.html
+
+HTML_OPTS := -a data-uri \
+             -a 'webfonts!' \
+             -a docinfo=shared \
+             -a docinfodir="$(abspath $(DOCINFO_DIR))"
+
 # ------------------------------------------------------------
 # Tools / commands (override from environment or CLI if needed)
 # ------------------------------------------------------------
@@ -169,14 +179,14 @@ ASCIIDOCTOR_OPTS += \
 
 # Only pass year if FINAL (or user explicitly set it)
 ifeq ($(DOC_STATUS),FINAL)
-ASCIIDOCTOR_OPTS += \
+  ASCIIDOCTOR_OPTS += \
   -a release-date-year=$(RELEASE_DATE_YEAR)
 endif
 # ------------------------------------------------------------
 
 
 .PHONY: all clean
-.PHONY: html pdf
+.PHONY: html pdf html-resources
 .PHONY: conventions-html conventions-pdf conventions
 .PHONY: conformance-html conformance-pdf conformance
 .PHONY: figures authors
@@ -201,19 +211,24 @@ conventions-pdf:  check-tools-pdf    figures $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).p
 conformance-html: check-tools-html   $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html
 conformance-pdf:  check-tools-pdf    $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf
 
+# Embedded HTML resources
+html-resources: $(DOCINFO_FILES)
+
+$(DOCINFO_FILES) &: scripts/generate_docinfo.py $(THEMES) | check-tools-python
+	$(PYTHON) scripts/generate_docinfo.py \
+	    --output-dir="$(DOCINFO_DIR)"
+
 # CF Conventions HTML (i.e., cf-conventions.html)
-$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC).adoc $(MAIN_DOC_INC) $(MAIN_DOC_IMG) docinfo.html $(THEMES) | $(MAIN_DOC_BUILD_DIR)
-	$(ASCIIDOCTOR) --failure-level=WARN --verbose --trace -a data-uri -a docinfo=shared ${ASCIIDOCTOR_OPTS} $(MAIN_DOC).adoc -D $(MAIN_DOC_BUILD_DIR)
-	mkdir -p $(MAIN_DOC_BUILD_DIR)/themes
-	cp $(THEMES) $(MAIN_DOC_BUILD_DIR)/themes/
+$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC).adoc $(MAIN_DOC_INC) $(MAIN_DOC_IMG) $(DOCINFO_FILES) | $(MAIN_DOC_BUILD_DIR)
+	$(ASCIIDOCTOR) --failure-level=WARN --verbose --trace $(HTML_OPTS) ${ASCIIDOCTOR_OPTS} $(MAIN_DOC).adoc -D $(MAIN_DOC_BUILD_DIR)
 
 # CF Conventions PDF (i.e., cf-conventions.pdf)
 $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf: $(PDF_THEME) $(MAIN_DOC).adoc $(MAIN_DOC_INC) $(MAIN_DOC_IMG) | $(MAIN_DOC_BUILD_DIR)
 	$(ASCIIDOCTOR_PDF) --failure-level=WARN --verbose --trace -d book -a pdf-theme=$(PDF_THEME) ${ASCIIDOCTOR_OPTS} $(MAIN_DOC).adoc -D $(MAIN_DOC_BUILD_DIR)
 
 # CF Conformance HTML (i.e., conformance.html)
-$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_INC) | $(CONF_DOC_BUILD_DIR)
-	$(ASCIIDOCTOR) --failure-level=WARN --verbose --trace ${ASCIIDOCTOR_OPTS} $(CONF_DOC).adoc -D $(CONF_DOC_BUILD_DIR)
+$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_INC) $(DOCINFO_FILES) | $(CONF_DOC_BUILD_DIR)
+	$(ASCIIDOCTOR) --failure-level=WARN --verbose --trace $(HTML_OPTS) ${ASCIIDOCTOR_OPTS} $(CONF_DOC).adoc -D $(CONF_DOC_BUILD_DIR)
 
 # CF Conformance PDF (i.e., conformance.pdf)
 $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_INC) | $(CONF_DOC_BUILD_DIR)
