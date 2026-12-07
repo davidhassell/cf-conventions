@@ -8,9 +8,11 @@ BUILD_DIR ?= build
 # Working directory for intermediate build and workflow resources.
 # Directory settings can be overridden independently; paths must not contain whitespace.
 # Use the same settings for subsequent builds, checks and cleaning.
-# Changes to conversion settings alone do not trigger a rebuild.
-# Run make clean or select a fresh output directory when changing them.
 BUILD_WORK_DIR ?= .build-work
+
+# Per-document conversion settings and successful-build receipts.
+# Use separate working directories for concurrent make invocations.
+BUILD_CONFIG_DIR ?= $(BUILD_WORK_DIR)/config
 
 # Document-specific output directories, independently configurable.
 MAIN_DOC_BUILD_DIR ?= $(BUILD_DIR)
@@ -138,6 +140,9 @@ BUILD_REPOSITORY ?= AUTO
 BUILD_REVISION ?= AUTO
 BUILD_TIMESTAMP ?= AUTO
 
+# Remember whether the timestamp was requested explicitly or resolved automatically.
+BUILD_TIMESTAMP_REQUEST := $(BUILD_TIMESTAMP)
+
 
 # ------------------------------------------------------------
 # Document conversion options
@@ -173,6 +178,27 @@ MAIN_DOC_PDF_OPTS := -a pdf-theme="$(MAIN_DOC_PDF_THEME)"
 
 # Additional user-supplied conversion options.
 ADOC_EXTRA_OPTS ?=
+
+# Complete conversion commands, also used to track effective configuration.
+# Keep the four commands explicit and share them with the conversion rules.
+MAIN_DOC_HTML_CMD = $(ASCIIDOCTOR) \
+    $(ADOC_OPTS) $(ADOC_HTML_OPTS) $(ADOC_EXTRA_OPTS) \
+    $(MAIN_DOC_SRC) -D "$(MAIN_DOC_BUILD_DIR)" -o "$(abspath $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html)"
+CONF_DOC_HTML_CMD = $(ASCIIDOCTOR) \
+    $(ADOC_OPTS) $(ADOC_HTML_OPTS) $(ADOC_EXTRA_OPTS) \
+    $(CONF_DOC_SRC) -D "$(CONF_DOC_BUILD_DIR)" -o "$(abspath $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html)"
+MAIN_DOC_PDF_CMD = $(ASCIIDOCTOR_PDF) \
+    $(ADOC_OPTS) $(ADOC_PDF_OPTS) $(MAIN_DOC_PDF_OPTS) $(ADOC_EXTRA_OPTS) \
+    $(MAIN_DOC_SRC) -D "$(MAIN_DOC_BUILD_DIR)" -o "$(abspath $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf)"
+CONF_DOC_PDF_CMD = $(ASCIIDOCTOR_PDF) \
+    $(ADOC_OPTS) $(ADOC_PDF_OPTS) $(ADOC_EXTRA_OPTS) \
+    $(CONF_DOC_SRC) -D "$(CONF_DOC_BUILD_DIR)" -o "$(abspath $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf)"
+
+# Configuration files act as ordinary dependencies of their output documents.
+MAIN_DOC_HTML_CONFIG_FILE := $(BUILD_CONFIG_DIR)/$(MAIN_DOC).html.json
+MAIN_DOC_PDF_CONFIG_FILE := $(BUILD_CONFIG_DIR)/$(MAIN_DOC).pdf.json
+CONF_DOC_HTML_CONFIG_FILE := $(BUILD_CONFIG_DIR)/$(CONF_DOC).html.json
+CONF_DOC_PDF_CONFIG_FILE := $(BUILD_CONFIG_DIR)/$(CONF_DOC).pdf.json
 
 
 # ------------------------------------------------------------
@@ -285,38 +311,34 @@ $(HTML_DOCINFO_FILES) &: scripts/generate_docinfo.py $(HTML_THEME_FILES) | check
 # HTML output documents
 
 # CF Conventions
-$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC_DEPS) $(HTML_DOCINFO_FILES) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
+$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC_DEPS) $(HTML_DOCINFO_FILES) $(MAIN_DOC_HTML_CONFIG_FILE) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
 	rm -f -- "$@"
-	$(ASCIIDOCTOR) \
-	    $(ADOC_OPTS) $(ADOC_HTML_OPTS) $(ADOC_EXTRA_OPTS) \
-	    $(MAIN_DOC_SRC) -D "$(MAIN_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(MAIN_DOC_HTML_CMD)
 	$(BASH) scripts/check_build_artifacts.sh "$@"
+	@$(PYTHON) scripts/track_build_config.py record "$(MAIN_DOC_HTML_CONFIG_FILE)" "$@"
 
 # CF Conformance
-$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_DEPS) $(HTML_DOCINFO_FILES) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
+$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_DEPS) $(HTML_DOCINFO_FILES) $(CONF_DOC_HTML_CONFIG_FILE) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
 	rm -f -- "$@"
-	$(ASCIIDOCTOR) \
-	    $(ADOC_OPTS) $(ADOC_HTML_OPTS) $(ADOC_EXTRA_OPTS) \
-	    $(CONF_DOC_SRC) -D "$(CONF_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(CONF_DOC_HTML_CMD)
 	$(BASH) scripts/check_build_artifacts.sh "$@"
+	@$(PYTHON) scripts/track_build_config.py record "$(CONF_DOC_HTML_CONFIG_FILE)" "$@"
 
 # PDF output documents
 
 # CF Conventions
-$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf: $(MAIN_DOC_DEPS) $(MAIN_DOC_PDF_THEME) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
+$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf: $(MAIN_DOC_DEPS) $(MAIN_DOC_PDF_THEME) $(MAIN_DOC_PDF_CONFIG_FILE) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
 	rm -f -- "$@"
-	$(ASCIIDOCTOR_PDF) \
-	    $(ADOC_OPTS) $(ADOC_PDF_OPTS) $(MAIN_DOC_PDF_OPTS) $(ADOC_EXTRA_OPTS) \
-	    $(MAIN_DOC_SRC) -D "$(MAIN_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(MAIN_DOC_PDF_CMD)
 	$(BASH) scripts/check_build_artifacts.sh "$@"
+	@$(PYTHON) scripts/track_build_config.py record "$(MAIN_DOC_PDF_CONFIG_FILE)" "$@"
 
 # CF Conformance
-$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_DEPS) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
+$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_DEPS) $(CONF_DOC_PDF_CONFIG_FILE) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
 	rm -f -- "$@"
-	$(ASCIIDOCTOR_PDF) \
-	    $(ADOC_OPTS) $(ADOC_PDF_OPTS) $(ADOC_EXTRA_OPTS) \
-	    $(CONF_DOC_SRC) -D "$(CONF_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(CONF_DOC_PDF_CMD)
 	$(BASH) scripts/check_build_artifacts.sh "$@"
+	@$(PYTHON) scripts/track_build_config.py record "$(CONF_DOC_PDF_CONFIG_FILE)" "$@"
 
 
 # ------------------------------------------------------------
@@ -447,6 +469,10 @@ clean:
 	rm -f -- "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
 	rm -f -- "$(HTML_DOCINFO_DIR)/docinfo.html"
 	rm -f -- "$(HTML_DOCINFO_DIR)/docinfo-footer.html"
+	rm -f -- "$(MAIN_DOC_HTML_CONFIG_FILE)" "$(MAIN_DOC_HTML_CONFIG_FILE:.json=.built.json)"
+	rm -f -- "$(MAIN_DOC_PDF_CONFIG_FILE)" "$(MAIN_DOC_PDF_CONFIG_FILE:.json=.built.json)"
+	rm -f -- "$(CONF_DOC_HTML_CONFIG_FILE)" "$(CONF_DOC_HTML_CONFIG_FILE:.json=.built.json)"
+	rm -f -- "$(CONF_DOC_PDF_CONFIG_FILE)" "$(CONF_DOC_PDF_CONFIG_FILE:.json=.built.json)"
 	rm -f -- "$(LYCHEE_REPORT_FILE)"
 	rm -f -- "$(ZENODO_WORK_DIR)/zenodo-record-draft-remote.json"
 	rm -f -- "$(ZENODO_WORK_DIR)/zenodo-files-remote.json"
@@ -460,7 +486,7 @@ clean:
 # An empty directory setting could turn a relative target into an absolute
 # path. Reject it before executing any recipe, including clean.
 # GNU Make uses whitespace to separate target and prerequisite names.
-BUILD_DIR_VARS := BUILD_DIR BUILD_WORK_DIR MAIN_DOC_BUILD_DIR CONF_DOC_BUILD_DIR \
+BUILD_DIR_VARS := BUILD_DIR BUILD_WORK_DIR BUILD_CONFIG_DIR MAIN_DOC_BUILD_DIR CONF_DOC_BUILD_DIR \
                   HTML_DOCINFO_DIR TESTS_DIR ZENODO_WORK_DIR ZENODO_ARTIFACT_DIR
 $(foreach var,$(BUILD_DIR_VARS),$(if $(filter 1,$(words $($(var)))),,$(error $(var) must be a non-empty path without whitespace)))
 $(if $(strip $(LYCHEE_REPORT_FILE)),,$(error LYCHEE_REPORT_FILE must not be empty))
@@ -517,6 +543,35 @@ ifeq ($(BUILD_REPOSITORY),AUTO)
     printf '%s\n' "$$URL"; \
   )
 endif
+
+
+# ------------------------------------------------------------
+# Internal utilities: build configuration tracking
+# ------------------------------------------------------------
+
+# Recheck effective settings on every requested build. The helper rewrites
+# each configuration file only when its command or successful artifact differs.
+# Automatic timestamps do not invalidate otherwise up-to-date documents.
+BUILD_CONFIG_TIMESTAMP_OPTS = $(if $(filter AUTO,$(BUILD_TIMESTAMP_REQUEST)),--auto-timestamp "$(BUILD_TIMESTAMP)")
+
+.PHONY: FORCE_BUILD_CONFIG
+FORCE_BUILD_CONFIG:
+
+$(MAIN_DOC_HTML_CONFIG_FILE): FORCE_BUILD_CONFIG | check-build-config check-tools-python
+	@$(PYTHON) scripts/track_build_config.py check $(BUILD_CONFIG_TIMESTAMP_OPTS) \
+	    "$@" "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html" -- $(MAIN_DOC_HTML_CMD)
+
+$(CONF_DOC_HTML_CONFIG_FILE): FORCE_BUILD_CONFIG | check-build-config check-tools-python
+	@$(PYTHON) scripts/track_build_config.py check $(BUILD_CONFIG_TIMESTAMP_OPTS) \
+	    "$@" "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html" -- $(CONF_DOC_HTML_CMD)
+
+$(MAIN_DOC_PDF_CONFIG_FILE): FORCE_BUILD_CONFIG | check-build-config check-tools-python
+	@$(PYTHON) scripts/track_build_config.py check $(BUILD_CONFIG_TIMESTAMP_OPTS) \
+	    "$@" "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf" -- $(MAIN_DOC_PDF_CMD)
+
+$(CONF_DOC_PDF_CONFIG_FILE): FORCE_BUILD_CONFIG | check-build-config check-tools-python
+	@$(PYTHON) scripts/track_build_config.py check $(BUILD_CONFIG_TIMESTAMP_OPTS) \
+	    "$@" "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf" -- $(CONF_DOC_PDF_CMD)
 
 
 # ------------------------------------------------------------
