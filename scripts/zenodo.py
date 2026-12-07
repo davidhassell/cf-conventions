@@ -40,6 +40,15 @@ def write_json(path, data):
   print(f'{path}: updated.')
 
 
+def write_record(path, record):
+  """Persist the desired file manifest, not the remote file inventory."""
+  record = dict(record)
+  record['files'] = {'enabled': record['files']['enabled']}
+  if 'file_manifest' in record:
+    record = {'file_manifest': record.pop('file_manifest'), **record}
+  write_json(path, record)
+
+
 def read_version(path):
   attributes = {}
 
@@ -228,6 +237,7 @@ def normalize_record(remote):
 
   return {
     'id': remote['id'],
+    'revision_id': remote['revision_id'],
     'pids': remote['pids'],
     'parent': {
       'id': remote['parent']['id'],
@@ -245,7 +255,7 @@ def normalize_record(remote):
       'files': remote['access']['files'],
       'embargo': remote['access'].get('embargo')
     },
-    'files': remote['files']
+    'files': {'enabled': remote['files']['enabled']}
   }
 
 
@@ -273,6 +283,8 @@ def diff_records(local, remote):
 
   # Local-only configuration is not part of the remote record.
   local = {key: value for key, value in local.items() if key != 'file_manifest'}
+  # Older local records may still contain the observed file inventory.
+  local['files'] = {'enabled': local['files']['enabled']}
   local_lines = (
     json.dumps(local, indent=2, ensure_ascii=False, sort_keys=True) + '\n'
   ).splitlines(keepends=True)
@@ -341,15 +353,21 @@ def enrich_creators(local, remote):
   return result
 
 
-def import_record(local, remote):
-  """Import remote-owned fields without overwriting local editorial choices."""
+def update_observed_record(local, remote):
+  """Refresh remote-owned fields, preserving the local desired state."""
   validate_remote_record(local, remote)
   observed = normalize_record(remote)
   merged = deepcopy(local)
-  for key in ('id', 'pids', 'parent', 'versions'):
-    merged[key] = observed[key]
-  merged['files'] = deepcopy(observed['files'])
-  merged['files']['enabled'] = local['files']['enabled']
+  for key in ('id', 'revision_id', 'pids', 'parent', 'versions'):
+    merged[key] = deepcopy(observed[key])
+  merged['files'] = {'enabled': local['files']['enabled']}
+  return merged
+
+
+def import_record(local, remote):
+  """Import remote-owned fields and enrich local editorial metadata."""
+  merged = update_observed_record(local, remote)
+  observed = normalize_record(remote)
   merged['metadata']['creators'] = enrich_creators(
     local['metadata']['creators'], observed['metadata']['creators'])
   # Retain expanded vocabulary labels when the underlying editable value agrees.
@@ -515,11 +533,16 @@ class ZenodoClient:
     ):
       raise ValueError(f'Unsupported Zenodo URL: {self.url}')
 
-    self.token = os.environ.get('ZENODO_ACCESS_TOKEN')
+    self.token = os.environ.get('ZENODO_ACCESS_TOKEN', '').strip()
     self.record_id = os.environ.get('ZENODO_DEPOSIT_ID')
 
     if not self.token:
-      raise ValueError('ZENODO_ACCESS_TOKEN is not defined.')
+      raise ValueError(
+        'ZENODO_ACCESS_TOKEN is not defined.\n'
+        f'Create a personal access token at {self.url}/account/settings/applications/\n'
+        'with the deposit:write scope and export ZENODO_ACCESS_TOKEN.\n'
+        'Do not store the token in the repository.'
+      )
 
     if not self.record_id or not self.record_id.isdigit():
       raise ValueError('Invalid ZENODO_DEPOSIT_ID.')
@@ -733,7 +756,8 @@ def metadata_upload(record, artifact_dir, payload, snapshot, execute=False,
   if payload != prepare_deposit(record):
     raise ValueError('Stale deposit payload. Run deposit again.')
   client, remote = checked_client(record)
-  if normalize_record(remote) != normalize_record(snapshot):
+  if (normalize_record(remote) != normalize_record(snapshot) or
+      remote['files'] != snapshot['files']):
     raise ValueError('Remote draft changed since fetch. Fetch and import again.')
   check_file_plan(compare_files(inventory, client.get_files()), replace, prune)
   if payload == prepare_deposit(normalize_record(remote)):
@@ -777,14 +801,18 @@ def main():
   mode.add_argument('--execute', action='store_true')
   parser.add_argument('--replace', action='store_true')
   parser.add_argument('--prune', action='store_true')
+  parser.add_argument('--update-record', action='store_true',
+                      help='Refresh remote-owned fields after successful verification.')
   args = parser.parse_args()
+  if args.update_record and args.command != 'verify':
+    parser.error('--update-record is only valid for verify.')
   if (args.dry_run or args.execute or args.replace or args.prune) and args.command not in ('files-upload', 'metadata-upload'):
     parser.error('Write flags are only valid for upload operations.')
 
   try:
     record = read_json(args.record)
     if args.command == 'prepare':
-      write_json(args.record, prepare_record(record, read_version(args.version_adoc)))
+      write_record(args.record, prepare_record(record, read_version(args.version_adoc)))
     elif args.command == 'deposit':
       write_json(args.output, prepare_deposit(record))
     elif args.command == 'fetch':
@@ -798,10 +826,10 @@ def main():
       if args.command == 'diff':
         diff_records(record, normalize_record(remote))
       else:
-        write_json(args.record, import_record(record, remote))
+        write_record(args.record, import_record(record, remote))
     elif args.command == 'files':
       record['file_manifest'] = prepare_files(args.artifact_dir, record)['entries']
-      write_json(args.record, record)
+      write_record(args.record, record)
     elif args.command == 'files-diff':
       print_file_plan(compare_files(manifest_inventory(record), read_json(args.remote_files)))
     elif args.command == 'metadata-upload':
@@ -810,7 +838,20 @@ def main():
     elif args.command == 'files-upload':
       upload_files(record, args.artifact_dir, args.execute, args.replace, args.prune)
     elif args.command == 'verify':
-      verify_record(record, read_json(args.remote), read_json(args.remote_files))
+      remote = read_json(args.remote)
+      files = read_json(args.remote_files)
+      verify_record(record, remote, files)
+      if args.update_record:
+        # Ensure the record snapshot agrees with the verified file inventory.
+        expected = index_files(manifest_inventory(record))
+        observed = remote['files']['entries']
+        if (set(observed) != set(expected) or
+            remote['files']['count'] != len(expected) or
+            remote['files']['total_bytes'] != sum(e['size'] for e in expected.values()) or
+            any(observed[key].get(field) != entry[field]
+                for key, entry in expected.items() for field in ('size', 'checksum'))):
+          raise ValueError('Remote record and file inventory snapshots differ. Fetch again.')
+        write_record(args.record, update_observed_record(record, remote))
   except (OSError, ValueError, KeyError, TypeError) as error:
     parser.exit(1, f'ERROR: {error}\n')
 

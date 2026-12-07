@@ -406,7 +406,8 @@ test-links: html | check-tools-lychee
 # The Python script expects the reviewed artifacts in one directory.
 # If document output directories differ, collect the reviewed PDFs in a
 # common directory and set ZENODO_ARTIFACT_DIR to that directory.
-# Remote operations require ZENODO_DEPOSIT_ID and API credentials.
+# Remote operations require ZENODO_DEPOSIT_ID and ZENODO_ACCESS_TOKEN.
+# Create a personal access token with the deposit:write scope.
 # The Python CLI also supports explicit fetch, diff and import for remote
 # metadata enrichment. Use scripts/zenodo.py --help for its advanced interface.
 # Use matching --remote and --remote-files paths for fetch and import.
@@ -432,7 +433,8 @@ zenodo-prepare: metadata | check-tools-python
 	$(ZENODO) files
 
 # Push the authoritative local record and its existing file manifest.
-# Do not prepare metadata, update checksums, rebuild or import implicitly.
+# Do not prepare metadata, update checksums, rebuild or enrich metadata implicitly.
+# Refresh remote-owned fields only after successful verification.
 # The Python CLI validates the manifest before modifying the remote draft.
 # Replace changed files and prune remote-only files; never publish.
 zenodo-record: | check-tools-python
@@ -446,7 +448,7 @@ zenodo-record: | check-tools-python
 	$(ZENODO) files-upload $(ZENODO_MODE) --replace --prune
 ifneq ($(ZENODO_DRY_RUN),1)
 	$(ZENODO) fetch
-	$(ZENODO) verify
+	$(ZENODO) verify --update-record
 endif
 
 

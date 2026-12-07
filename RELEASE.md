@@ -116,13 +116,23 @@ From the CF Conventions repository, with the reviewed PDFs in `build/`:
 make zenodo-prepare
 ~~~
 
-Review the updated `zenodo-record.json`, including its release metadata and file manifest. With credentials configured for the intended Zenodo draft, run:
+Review the updated `zenodo-record.json`, including its release metadata and file manifest. The `file_manifest` is the authoritative file list; observed remote file inventories are kept only in the working snapshots.
+
+Create a personal access token in [Zenodo Applications](https://zenodo.org/account/settings/applications/) with the `deposit:write` scope. Set the intended draft ID and export the token as `ZENODO_ACCESS_TOKEN`. Do not commit the token to the repository.
+
+Preview the synchronisation before executing it:
+
+~~~bash
+make ZENODO_DRY_RUN=1 zenodo-record
+~~~
+
+If the plan is correct, run:
 
 ~~~bash
 make zenodo-record
 ~~~
 
-This synchronises the remote draft with the local record and reviewed files, replacing changed files and removing remote-only files. Review the draft before publishing it manually.
+This synchronises the remote draft with the local record and reviewed files, replacing changed files and removing remote-only files. After successful verification, `zenodo-record.json` is updated with the observed remote fields, including `revision_id`. The local file manifest is preserved. Review the draft before publishing it manually.
 
 # Post release
 
