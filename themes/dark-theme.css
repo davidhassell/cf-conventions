@@ -259,7 +259,7 @@ blockquote {
   color: var(--fg-muted);
 }
 
-/* Verse blocks (treated like blockquotes with <pre>) */
+/* Verse blocks (treated like blockquotes with pre) */
 .verseblock pre {
   background-color: var(--bg-alt);
   color: var(--fg);

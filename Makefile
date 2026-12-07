@@ -1,125 +1,504 @@
-BUILD_DIR := build
+# ------------------------------------------------------------
+# Build configuration
+# ------------------------------------------------------------
+
+# Default output directory for distribution-ready artifacts.
+BUILD_DIR ?= build
+
+# Working directory for intermediate build and workflow resources.
+# Directory settings can be overridden independently; paths must not contain whitespace.
+# Use the same settings for subsequent builds, checks and cleaning.
+# Changes to conversion settings alone do not trigger a rebuild.
+# Run make clean or select a fresh output directory when changing them.
+BUILD_WORK_DIR ?= .build-work
+
+# Document-specific output directories, independently configurable.
+MAIN_DOC_BUILD_DIR ?= $(BUILD_DIR)
+CONF_DOC_BUILD_DIR ?= $(BUILD_DIR)
+
+# Working directory for generated HTML docinfo resources.
+HTML_DOCINFO_DIR ?= $(BUILD_WORK_DIR)/docinfo
+
+
+# ------------------------------------------------------------
+# Document sources and dependencies
+# ------------------------------------------------------------
+
+# CF Conventions document
 
 MAIN_DOC := cf-conventions
-MAIN_DOC_BUILD_DIR := $(BUILD_DIR)
+MAIN_DOC_SRC := $(MAIN_DOC).adoc
 
+# Included AsciiDoc files: metadata, chapters, appendices,
+# revision history and bibliography.
 MAIN_DOC_INC := version toc-extra authors about-authors
 MAIN_DOC_INC += ch01 ch02 ch03 ch04 ch05 ch06 ch07 ch08 ch09
 MAIN_DOC_INC += appa appb appc appd appe appf appg apph appi appj appk appl
 MAIN_DOC_INC += history bibliography
+MAIN_DOC_INC := $(addsuffix .adoc,$(MAIN_DOC_INC))
 
-MAIN_DOC_INC := $(addsuffix .adoc, $(MAIN_DOC_INC))
+# Static image dependencies.
+MAIN_DOC_IMG_STATIC := NFFFFFF-1.0.png
+MAIN_DOC_IMG_STATIC += ci_1d_interpolation_subarea.svg ci_2d_interpolation_subarea.svg
+MAIN_DOC_IMG_STATIC += ci_bounds_interpolation.svg ci_dimensions_overview.svg
+MAIN_DOC_IMG_STATIC += ci_interpolation_coefficients.svg ci_interpolation_subarea_generation_process.svg
+MAIN_DOC_IMG_STATIC += ci_quadratic1.svg ci_quadratic2.svg ci_quadratic3.svg
+MAIN_DOC_IMG_STATIC += mesh_figure.svg
+MAIN_DOC_IMG_STATIC += order_horizontal_bounds__1D_coord_variables.svg
+MAIN_DOC_IMG_STATIC += order_horizontal_bounds__2D_coord_variables.svg
 
-#These are the static files for the images of the conventions document
-MAIN_DOC_IMG := NFFFFFF-1.0.png
-MAIN_DOC_IMG += ci_1d_interpolation_subarea.svg ci_2d_interpolation_subarea.svg ci_bounds_interpolation.svg
-MAIN_DOC_IMG += ci_dimensions_overview.svg ci_interpolation_coefficients.svg ci_interpolation_subarea_generation_process.svg
-MAIN_DOC_IMG += ci_quadratic1.svg ci_quadratic2.svg ci_quadratic3.svg mesh_figure.svg
-MAIN_DOC_IMG += order_horizontal_bounds__1D_coord_variables.svg order_horizontal_bounds__2D_coord_variables.svg
+# SVG figures generated from Graphviz sources in the source tree.
+MAIN_DOC_IMG_BLD := cfdm_cf_concepts.svg cfdm_coordinate_reference.svg
+MAIN_DOC_IMG_BLD += cfdm_coordinates.svg cfdm_field.svg
 
-#  ... and th list of dynamic files images, with a build rule that appears below
-MAIN_DOC_IMG_BLD := cfdm_cf_concepts.svg cfdm_coordinate_reference.svg cfdm_coordinates.svg cfdm_field.svg
+# Complete source dependencies, shared by all output formats.
+MAIN_DOC_IMG := $(addprefix images/,$(MAIN_DOC_IMG_STATIC) $(MAIN_DOC_IMG_BLD))
+MAIN_DOC_DEPS := $(MAIN_DOC_SRC) $(MAIN_DOC_INC) $(MAIN_DOC_IMG)
 
-MAIN_DOC_IMG += $(MAIN_DOC_IMG_BLD)
 
-MAIN_DOC_IMG := $(addprefix images/, $(MAIN_DOC_IMG))
+# CF Conformance document
 
 CONF_DOC := conformance
+CONF_DOC_SRC := $(CONF_DOC).adoc
+CONF_DOC_INC := version.adoc
+CONF_DOC_DEPS := $(CONF_DOC_SRC) $(CONF_DOC_INC)
 
-CONF_DOC_BUILD_DIR := $(BUILD_DIR)
-
-CONF_DOC_INC := conformance.adoc version.adoc
-
-# CSS/JS assets for HTML theme switching
-THEMES := themes/light-theme.css themes/dark-theme.css themes/theme-switcher.js
-
-# Embedded HTML resources generated for Asciidoctor
-DOCINFO_DIR := $(BUILD_DIR)/docinfo
-DOCINFO_FILES := $(DOCINFO_DIR)/docinfo.html \
-                 $(DOCINFO_DIR)/docinfo-footer.html
-
-HTML_OPTS := -a data-uri \
-             -a 'webfonts!' \
-             -a docinfo=shared \
-             -a docinfodir="$(abspath $(DOCINFO_DIR))"
 
 # ------------------------------------------------------------
-# Tools / commands (override from environment or CLI if needed)
+# Output format resources
 # ------------------------------------------------------------
+
+# HTML resources
+
+# CSS and JavaScript files for light and dark theme switching.
+HTML_THEME_FILES := themes/light-theme.css \
+                    themes/dark-theme.css \
+                    themes/theme-switcher.js
+
+# Intermediate Asciidoctor docinfo files embedded in both HTML documents.
+HTML_DOCINFO_FILES := $(HTML_DOCINFO_DIR)/docinfo.html \
+                      $(HTML_DOCINFO_DIR)/docinfo-footer.html
+
+# PDF resources
+
+# CF Conventions uses a custom PDF theme; CF Conformance uses the default.
+MAIN_DOC_PDF_THEME ?= default-theme-CF-version.yml
+
+
+# ------------------------------------------------------------
+# Tools and commands
+# ------------------------------------------------------------
+
+# External commands may be overridden through the environment or command line.
 RUBY ?= ruby
-ASCIIDOCTOR ?= asciidoctor
-# Use `ruby -S` to locate the executable in a more portable way
-# (avoids issues with RubyGems-generated shebangs)
-#ASCIIDOCTOR_PDF ?= asciidoctor-pdf
-ASCIIDOCTOR_PDF ?= $(RUBY) -S asciidoctor-pdf
 PYTHON ?= python3
+BASH ?= bash
+
+# AsciiDoc converters. Ruby -S locates the PDF executable where available.
+# Alternatively: ASCIIDOCTOR_PDF='asciidoctor -r asciidoctor-pdf'
+ASCIIDOCTOR ?= asciidoctor
+ASCIIDOCTOR_PDF ?= $(RUBY) -S asciidoctor-pdf
+
+# Graphviz and link validation.
 DOT ?= dot
 LYCHEE ?= lychee
 
-# Zenodo editorial workflow (independent of the build directory)
-ZENODO_DIR ?= .zenodo-work
+
+# ------------------------------------------------------------
+# Document release configuration
+# ------------------------------------------------------------
+
+# Editorial status: DRAFT, RC or FINAL.
+DOC_STATUS ?= DRAFT
+
+# Canonical release date, normally read from version.adoc.
+# Override for test builds only: the canonical release metadata is unchanged.
+DOC_RELEASE_DATE_ISO ?= $(shell sed -n 's/^:release-date-iso:[[:space:]]*//p' version.adoc | head -n1)
+
+# GNU date format strings: date only for FINAL, UTC time otherwise.
+ifeq ($(DOC_STATUS),FINAL)
+  DOC_RELEASE_DATE_FMT ?= +%d&\#160;%B,&\#160;%Y
+else
+  DOC_RELEASE_DATE_FMT ?= +%d&\#160;%B,&\#160;%Y&\#160;%H:%M:%SZ
+endif
+
+# Human-readable release date and citation year.
+DOC_RELEASE_DATE_TEXT ?= $(shell LC_ALL=C date -u -d "$(DOC_RELEASE_DATE_ISO)" "$(DOC_RELEASE_DATE_FMT)")
+DOC_RELEASE_DATE_YEAR ?= $(shell LC_ALL=C date -u -d "$(DOC_RELEASE_DATE_ISO)" '+%Y')
+
+
+# ------------------------------------------------------------
+# Build provenance configuration
+# ------------------------------------------------------------
+
+# LOCAL or CI; AUTO values are resolved in the internal utilities below.
+BUILD_CONTEXT ?= LOCAL
+BUILD_REF ?= AUTO
+BUILD_REPOSITORY ?= AUTO
+BUILD_REVISION ?= AUTO
+BUILD_TIMESTAMP ?= AUTO
+
+
+# ------------------------------------------------------------
+# Document conversion options
+# ------------------------------------------------------------
+
+# Deferred expansion is needed for provenance resolved later in this file.
+ADOC_OPTS = --failure-level=WARN --verbose --trace
+
+# Document release attributes.
+ADOC_OPTS += -a doc-status="$(DOC_STATUS)" \
+             -a release-date-text="$(DOC_RELEASE_DATE_TEXT)"
+ifeq ($(DOC_STATUS),FINAL)
+  ADOC_OPTS += -a release-date-year="$(DOC_RELEASE_DATE_YEAR)"
+endif
+
+# Build provenance attributes.
+ADOC_OPTS += -a build-context="$(BUILD_CONTEXT)" \
+             -a build-ref="$(BUILD_REF)" \
+             -a build-repository="$(BUILD_REPOSITORY)" \
+             -a build-revision="$(BUILD_REVISION)" \
+             -a build-timestamp="$(BUILD_TIMESTAMP)"
+
+# Standalone HTML: embedded images, no external web fonts, shared docinfo.
+ADOC_HTML_OPTS := -b html5 \
+                  -a data-uri \
+                  -a 'webfonts!' \
+                  -a docinfo=shared \
+                  -a docinfodir="$(abspath $(HTML_DOCINFO_DIR))"
+
+# Explicit PDF backend also supports asciidoctor with the PDF extension.
+ADOC_PDF_OPTS := -b pdf -d book
+MAIN_DOC_PDF_OPTS := -a pdf-theme="$(MAIN_DOC_PDF_THEME)"
+
+# Additional user-supplied conversion options.
+ADOC_EXTRA_OPTS ?=
+
+
+# ------------------------------------------------------------
+# Public build targets
+# ------------------------------------------------------------
+
+.DEFAULT_GOAL := all
+
+.PHONY: all html pdf conventions conventions-html conventions-pdf
+.PHONY: conformance conformance-html conformance-pdf
+.PHONY: authors metadata figures html-resources help
+
+# Build all documents and local release metadata.
+all: metadata html pdf
+
+# Build by output format or by source document.
+html: conventions-html conformance-html
+pdf:  conventions-pdf conformance-pdf
+conventions: conventions-html conventions-pdf
+conformance: conformance-html conformance-pdf
+
+# Build individual output documents.
+conventions-html: $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html
+conventions-pdf:  $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf
+conformance-html: $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html
+conformance-pdf:  $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf
+
+# Prepare local metadata and resources independently.
+authors: about-authors.adoc zenodo-record.json CITATION.cff
+figures: $(addprefix images/,$(MAIN_DOC_IMG_BLD))
+html-resources: $(HTML_DOCINFO_FILES)
+
+# List the main operations without running a build.
+help:
+	@printf '%s\n' \
+	    'Document generation:' \
+	    '  all (default)       Build all documents and local metadata' \
+	    '  html / pdf          Build both documents in one format' \
+	    '  conventions         Build CF Conventions in both formats' \
+	    '  conformance         Build CF Conformance in both formats' \
+	    '  conventions-html / conventions-pdf' \
+	    '  conformance-html / conformance-pdf' \
+	    '' \
+	    'Local metadata and resources:' \
+	    '  authors             Update derived author metadata' \
+	    '  metadata            Prepare local release metadata' \
+	    '  figures             Generate SVG source resources' \
+	    '  html-resources      Generate intermediate HTML resources' \
+	    '' \
+	    'Validation and maintenance:' \
+	    '  check-tools         Check all build and validation tools' \
+	    '  check-artifacts     Validate existing HTML and PDF files' \
+	    '  test-links          Build HTML and check links with Lychee' \
+	    '  clean               Remove known generated files only' \
+	    '  help                Show this help' \
+	    '' \
+	    'Zenodo (explicit editorial operations):' \
+	    '  zenodo-prepare      Update local release metadata and reviewed file manifest' \
+	    '  zenodo-record       Push local record and reviewed files (does not publish)' \
+	    '' \
+	    'See the Makefile for configuration and RELEASE.md for the release procedure.'
+
+
+# ------------------------------------------------------------
+# Author and release metadata generation
+# ------------------------------------------------------------
+
+# A single invocation updates all three persistent files.
+# Preserve these files if a recipe fails; they are versioned source resources.
+.PRECIOUS: about-authors.adoc zenodo-record.json CITATION.cff
+about-authors.adoc zenodo-record.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
+	$(PYTHON) scripts/update_authors.py \
+	    --authors-adoc=authors.adoc \
+	    --write-about-authors=about-authors.adoc \
+	    --update-zenodo=zenodo-record.json \
+	    --update-citation=CITATION.cff
+
+# Prepare release metadata locally, using the canonical version.adoc values.
+metadata: authors | check-tools-python
+	$(PYTHON) scripts/zenodo.py prepare
+
+
+# ------------------------------------------------------------
+# Document source resource generation
+# ------------------------------------------------------------
+
+# SVG files are referenced by the AsciiDoc sources, not specific to a backend.
+images/%.svg: images/%.gv | check-tools-dot
+	$(DOT) -Tsvg "$<" -o "$@"
+
+
+# ------------------------------------------------------------
+# HTML conversion resource generation
+# ------------------------------------------------------------
+
+# Generate both docinfo files in one invocation.
+$(HTML_DOCINFO_FILES) &: scripts/generate_docinfo.py $(HTML_THEME_FILES) | check-tools-python
+	$(PYTHON) scripts/generate_docinfo.py --output-dir="$(HTML_DOCINFO_DIR)"
+
+
+# ------------------------------------------------------------
+# Document conversion
+# ------------------------------------------------------------
+
+# Delete incomplete output targets if a recipe fails. Persistent metadata
+# files above are exempt. Remove the old output before invoking the converter
+# so that a successful command cannot pass validation with a stale artifact.
+.DELETE_ON_ERROR:
+
+# HTML output documents
+
+# CF Conventions
+$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC_DEPS) $(HTML_DOCINFO_FILES) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
+	rm -f -- "$@"
+	$(ASCIIDOCTOR) \
+	    $(ADOC_OPTS) $(ADOC_HTML_OPTS) $(ADOC_EXTRA_OPTS) \
+	    $(MAIN_DOC_SRC) -D "$(MAIN_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(BASH) scripts/check_build_artifacts.sh "$@"
+
+# CF Conformance
+$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_DEPS) $(HTML_DOCINFO_FILES) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
+	rm -f -- "$@"
+	$(ASCIIDOCTOR) \
+	    $(ADOC_OPTS) $(ADOC_HTML_OPTS) $(ADOC_EXTRA_OPTS) \
+	    $(CONF_DOC_SRC) -D "$(CONF_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(BASH) scripts/check_build_artifacts.sh "$@"
+
+# PDF output documents
+
+# CF Conventions
+$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf: $(MAIN_DOC_DEPS) $(MAIN_DOC_PDF_THEME) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
+	rm -f -- "$@"
+	$(ASCIIDOCTOR_PDF) \
+	    $(ADOC_OPTS) $(ADOC_PDF_OPTS) $(MAIN_DOC_PDF_OPTS) $(ADOC_EXTRA_OPTS) \
+	    $(MAIN_DOC_SRC) -D "$(MAIN_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(BASH) scripts/check_build_artifacts.sh "$@"
+
+# CF Conformance
+$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_DEPS) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
+	rm -f -- "$@"
+	$(ASCIIDOCTOR_PDF) \
+	    $(ADOC_OPTS) $(ADOC_PDF_OPTS) $(ADOC_EXTRA_OPTS) \
+	    $(CONF_DOC_SRC) -D "$(CONF_DOC_BUILD_DIR)" -o "$(abspath $@)"
+	$(BASH) scripts/check_build_artifacts.sh "$@"
+
+
+# ------------------------------------------------------------
+# Document validation
+# ------------------------------------------------------------
+
+# Generated link validation report and Lychee configuration.
+TESTS_DIR ?= $(BUILD_WORK_DIR)/tests
+LYCHEE_CONFIG_FILE ?= .lychee/config.toml
+LYCHEE_REPORT_FILE ?= $(TESTS_DIR)/lychee.md
+
+# Interactive progress for local builds.
+# Detailed, non-interactive output for CI logs.
+ifeq ($(BUILD_CONTEXT),CI)
+  LYCHEE_DISPLAY_OPTS ?= --mode plain --no-progress -vv
+else
+  LYCHEE_DISPLAY_OPTS ?= --mode color
+endif
+
+# Additional link validation and exclusion options.
+LYCHEE_OPTS ?=
+LYCHEE_EXCLUDE ?=
+
+.PHONY: check-artifacts test-links
+
+# Validate existing artifacts without rebuilding any documents.
+check-artifacts: | check-tools-bash
+	$(BASH) scripts/check_build_artifacts.sh \
+	    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html" \
+	    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf" \
+	    "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html" \
+	    "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
+
+# Check links in both HTML documents and produce a Markdown report.
+# Reject empty or missing reports to prevent silent link extraction failures.
+test-links: html | check-tools-lychee
+	@mkdir -p "$$(dirname -- "$(LYCHEE_REPORT_FILE)")"
+	@echo "Checking links with lychee..."
+	@rm -f -- "$(LYCHEE_REPORT_FILE)"
+	@$(LYCHEE) --config "$(LYCHEE_CONFIG_FILE)" \
+	    --output "$(LYCHEE_REPORT_FILE)" \
+	    $(LYCHEE_DISPLAY_OPTS) \
+	    $(LYCHEE_OPTS) $(LYCHEE_EXCLUDE) \
+	    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html" \
+	    "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html"; \
+	rc=$$?; \
+	if [ $$rc -eq 0 ] && ! awk -F '|' \
+	    '$$2 ~ /Total[[:space:]]*$$/ { total = $$3 + 0 } END { exit !(total > 0) }' \
+	    "$(LYCHEE_REPORT_FILE)"; then \
+	    echo "ERROR: Lychee did not report any checked links." >&2; \
+	    exit 1; \
+	fi; \
+	if [ $$rc -eq 0 ]; then \
+	    echo "Link check OK. Report written to $(LYCHEE_REPORT_FILE)"; \
+	else \
+	    echo "Link check FAILED (exit code $$rc). See $(LYCHEE_REPORT_FILE) for details."; \
+	    exit $$rc; \
+	fi
+
+# ------------------------------------------------------------
+# Zenodo synchronisation
+# ------------------------------------------------------------
+
+# zenodo-record.json is the authoritative local record.
+# The Python script expects the reviewed artifacts in one directory.
+# If document output directories differ, collect the reviewed PDFs in a
+# common directory and set ZENODO_ARTIFACT_DIR to that directory.
+# Remote operations require ZENODO_DEPOSIT_ID and API credentials.
+# The Python CLI also supports explicit fetch, diff and import for remote
+# metadata enrichment. Use scripts/zenodo.py --help for its advanced interface.
+# Use matching --remote and --remote-files paths for fetch and import.
+ZENODO_WORK_DIR ?= $(BUILD_WORK_DIR)/zenodo
 ZENODO_ARTIFACT_DIR ?= $(BUILD_DIR)
+
+# Set to 1 to preview the push without changing the remote draft.
 ZENODO_DRY_RUN ?= 0
 ZENODO_MODE = $(if $(filter 1,$(ZENODO_DRY_RUN)),--dry-run,--execute)
+
+# Shared options for the existing Zenodo CLI.
 ZENODO = $(PYTHON) scripts/zenodo.py --artifact-dir="$(ZENODO_ARTIFACT_DIR)" \
-	--remote="$(ZENODO_DIR)/zenodo-record-draft-remote.json" \
-	--remote-files="$(ZENODO_DIR)/zenodo-files-remote.json" \
-	--output="$(ZENODO_DIR)/zenodo-record-draft-deposit.json"
+    --remote="$(ZENODO_WORK_DIR)/zenodo-record-draft-remote.json" \
+    --remote-files="$(ZENODO_WORK_DIR)/zenodo-files-remote.json" \
+    --output="$(ZENODO_WORK_DIR)/zenodo-record-draft-deposit.json"
+
+.PHONY: zenodo-prepare zenodo-record
+
+# Update local release metadata and register the reviewed files in the manifest.
+# The Python CLI checks file existence and size, and calculates checksums.
+# No document conversion or network access is performed.
+zenodo-prepare: metadata | check-tools-python
+	$(ZENODO) files
+
+# Push the authoritative local record and its existing file manifest.
+# Do not prepare metadata, update checksums, rebuild or import implicitly.
+# The Python CLI validates the manifest before modifying the remote draft.
+# Replace changed files and prune remote-only files; never publish.
+zenodo-record: | check-tools-python
+	@case "$(ZENODO_DRY_RUN)" in 0|1) ;; *) \
+	    echo "ERROR: ZENODO_DRY_RUN must be 0 or 1." >&2; exit 1 ;; esac
+	$(ZENODO) fetch
+	$(ZENODO) diff
+	$(ZENODO) deposit
+	$(ZENODO) files-diff
+	$(ZENODO) metadata-upload $(ZENODO_MODE) --replace --prune
+	$(ZENODO) files-upload $(ZENODO_MODE) --replace --prune
+ifneq ($(ZENODO_DRY_RUN),1)
+	$(ZENODO) fetch
+	$(ZENODO) verify
+endif
+
+
 # ------------------------------------------------------------
-# PDF theme used by asciidoctor-pdf
-PDF_THEME ?= default-theme-CF-version.yml
+# Build directory management
+# ------------------------------------------------------------
 
-TESTS_DIR ?= tests
+# Create output directories only when needed. Remove duplicate directory names.
+$(sort $(MAIN_DOC_BUILD_DIR) $(CONF_DOC_BUILD_DIR)):
+	mkdir -p "$@"
 
-LYCHEE_CONFIG ?= .lychee/config.toml
-LYCHEE_TESTS ?= $(TESTS_DIR)/lychee.md
-LYCHEE_EXCLUDE ?=
-LYCHEE_OPTIONS ?=
+.PHONY: clean
 
-# -----------------------------------------------------------------------------
-# Build provenance metadata (may be overridden by CI)
-# -----------------------------------------------------------------------------
-# Semantics:
-# - BUILD_CONTEXT=LOCAL | CI
-# - BUILD_REF=AUTO            -> best-effort human ref (branch/tag), else "DETACHED"
-# - BUILD_REPOSITORY=AUTO     -> remote URL of the current tracking branch (no guessing)
-# - BUILD_REVISION=AUTO       -> revision identifier for the build (tag-aware, may include -dirty)
-# - BUILD_TIMESTAMP=AUTO      -> UTC ISO 8601 build timestamp
-#
-# BUILD_REPOSITORY resolution states when AUTO:
-# - tracking branch with remote URL  -> <remote-url>
-# - local branch without tracking    -> UNTRACKED
-# - detached HEAD                    -> DETACHED
-# - tracking remote missing URL      -> NO_REMOTE_URL
-# -----------------------------------------------------------------------------
+# Remove known generated files, not entire directories. Preserve source
+# resources, persistent metadata and unrelated files in shared directories.
+clean:
+	rm -f -- "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html"
+	rm -f -- "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf"
+	rm -f -- "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html"
+	rm -f -- "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
+	rm -f -- "$(HTML_DOCINFO_DIR)/docinfo.html"
+	rm -f -- "$(HTML_DOCINFO_DIR)/docinfo-footer.html"
+	rm -f -- "$(LYCHEE_REPORT_FILE)"
+	rm -f -- "$(ZENODO_WORK_DIR)/zenodo-record-draft-remote.json"
+	rm -f -- "$(ZENODO_WORK_DIR)/zenodo-files-remote.json"
+	rm -f -- "$(ZENODO_WORK_DIR)/zenodo-record-draft-deposit.json"
 
-BUILD_CONTEXT     ?= LOCAL
-BUILD_REF         ?= AUTO
-BUILD_REPOSITORY  ?= AUTO
-BUILD_REVISION    ?= AUTO
-BUILD_TIMESTAMP   ?= AUTO
+
+# ------------------------------------------------------------
+# Internal utilities: configuration checks
+# ------------------------------------------------------------
+
+# An empty directory setting could turn a relative target into an absolute
+# path. Reject it before executing any recipe, including clean.
+# GNU Make uses whitespace to separate target and prerequisite names.
+BUILD_DIR_VARS := BUILD_DIR BUILD_WORK_DIR MAIN_DOC_BUILD_DIR CONF_DOC_BUILD_DIR \
+                  HTML_DOCINFO_DIR TESTS_DIR ZENODO_WORK_DIR ZENODO_ARTIFACT_DIR
+$(foreach var,$(BUILD_DIR_VARS),$(if $(filter 1,$(words $($(var)))),,$(error $(var) must be a non-empty path without whitespace)))
+$(if $(strip $(LYCHEE_REPORT_FILE)),,$(error LYCHEE_REPORT_FILE must not be empty))
+
+.PHONY: check-build-config
+check-build-config:
+	@case "$(DOC_STATUS)" in DRAFT|RC|FINAL) ;; *) \
+	    echo "ERROR: DOC_STATUS must be DRAFT, RC or FINAL." >&2; exit 1 ;; esac
+	@test -n "$(DOC_RELEASE_DATE_ISO)" && \
+	    LC_ALL=C date -u -d "$(DOC_RELEASE_DATE_ISO)" +%Y >/dev/null 2>&1 || { \
+	    echo "ERROR: DOC_RELEASE_DATE_ISO is missing or invalid (GNU date required)." >&2; exit 1; }
+
+
+# ------------------------------------------------------------
+# Internal utilities: build provenance resolution
+# ------------------------------------------------------------
 
 # Build timestamp (UTC ISO 8601)
 ifeq ($(BUILD_TIMESTAMP),AUTO)
-  BUILD_TIMESTAMP != LC_ALL=C date -u +%Y-%m-%dT%H:%M:%SZ
+  override BUILD_TIMESTAMP != LC_ALL=C date -u +%Y-%m-%dT%H:%M:%SZ
 endif
 
 # Revision id (tag-aware, includes -dirty when applicable)
 ifeq ($(BUILD_REVISION),AUTO)
-  BUILD_REVISION != git describe --tags --always --dirty 2>/dev/null || \
+  override BUILD_REVISION != git describe --tags --always --dirty 2>/dev/null || \
                     git rev-parse --short HEAD 2>/dev/null || printf "%s\n" "UNKNOWN"
 endif
 
 # Best-effort ref name for humans (branch or tag). Can be overridden by CI.
 ifeq ($(BUILD_REF),AUTO)
-  BUILD_REF != git symbolic-ref --quiet --short HEAD 2>/dev/null || \
+  override BUILD_REF != git symbolic-ref --quiet --short HEAD 2>/dev/null || \
                git name-rev --name-only --tags --no-undefined HEAD 2>/dev/null || \
                printf '%s\n' "DETACHED"
 endif
 
 # Repository provenance: remote URL of the current tracking branch, with explicit states.
 ifeq ($(BUILD_REPOSITORY),AUTO)
-  BUILD_REPOSITORY != ( \
+  override BUILD_REPOSITORY != ( \
     BR="$$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"; \
     if test -z "$$BR"; then \
       printf '%s\n' "DETACHED"; \
@@ -139,271 +518,99 @@ ifeq ($(BUILD_REPOSITORY),AUTO)
   )
 endif
 
-ASCIIDOCTOR_OPTS += -a build-context=$(BUILD_CONTEXT) \
-                    -a build-ref=$(BUILD_REF) \
-                    -a build-repository="$(BUILD_REPOSITORY)" \
-                    -a build-revision=$(BUILD_REVISION) \
-                    -a build-timestamp=$(BUILD_TIMESTAMP)
-# ------------------------------------------------------------
 
 # ------------------------------------------------------------
-# Public knobs (user-overridable)
+# Internal utilities: tool checks
 # ------------------------------------------------------------
 
-# Editorial state: DRAFT | FINAL | RC
-DOC_STATUS ?= DRAFT
+.PHONY: check-tools check-tools-make check-tools-ruby check-tools-python
+.PHONY: check-tools-bash check-tools-date check-tools-html check-tools-pdf
+.PHONY: check-tools-asciidoctor check-tools-asciidoctor-pdf
+.PHONY: check-tools-dot check-tools-lychee
 
-# Canonical release date (ISO) is normally read from version.adoc
-RELEASE_DATE_ISO ?= $(shell sed -n 's/^:release-date-iso:[[:space:]]*//p' version.adoc | head -n1)
-
-# Visible date formats (GNU date(1) format strings)
-ifeq ($(DOC_STATUS),FINAL)
-  RELEASE_DATE_FMT ?= +%d&\#160;%B,&\#160;%Y
-else
-  RELEASE_DATE_FMT ?= +%d&\#160;%B,&\#160;%Y&\#160;%H:%M:%SZ
-endif
-
-# Pretty date — DEFAULT computed, but overridable via env/CLI
-RELEASE_DATE_TEXT ?= $(shell LC_ALL=C date -u -d "$(RELEASE_DATE_ISO)" "$(RELEASE_DATE_FMT)")
-
-# Year used in citation (only relevant for FINAL, but overridable always)
-RELEASE_DATE_YEAR ?= $(shell LC_ALL=C date -u -d "$(RELEASE_DATE_ISO)" '+%Y')
-
-# ------------------------------------------------------------
-# Pass attributes to Asciidoctor
-# ------------------------------------------------------------
-
-ASCIIDOCTOR_OPTS += \
-  -a release-date-text="$(RELEASE_DATE_TEXT)" \
-  -a doc-status=$(DOC_STATUS)
-
-# Only pass year if FINAL (or user explicitly set it)
-ifeq ($(DOC_STATUS),FINAL)
-  ASCIIDOCTOR_OPTS += \
-  -a release-date-year=$(RELEASE_DATE_YEAR)
-endif
-# ------------------------------------------------------------
-
-
-.PHONY: all clean
-.PHONY: html pdf html-resources
-.PHONY: conventions-html conventions-pdf conventions
-.PHONY: conformance-html conformance-pdf conformance
-.PHONY: figures authors
-.PHONY: check-tools check-tools-html check-tools-pdf
-.PHONY: check-tools-ruby check-tools-asciidoctor check-tools-asciidoctor-pdf
-.PHONY: check-tools-dot check-tools-python
-.PHONY: check-tools-lychee test-links
-.PHONY: check-tools-make
-
-all:  metadata html pdf
-html: conventions-html conformance-html
-pdf:  conventions-pdf conformance-pdf
-conventions: conventions-html conventions-pdf
-conformance: conformance-html conformance-pdf
-
-authors:                             about-authors.adoc zenodo-record.json CITATION.cff
-figures:          check-tools-dot    $(addprefix images/, $(MAIN_DOC_IMG_BLD))
-
-conventions-html: check-tools-html   figures $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html
-conventions-pdf:  check-tools-pdf    figures $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf
-
-conformance-html: check-tools-html   $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html
-conformance-pdf:  check-tools-pdf    $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf
-
-# Embedded HTML resources
-html-resources: $(DOCINFO_FILES)
-
-$(DOCINFO_FILES) &: scripts/generate_docinfo.py $(THEMES) | check-tools-python
-	$(PYTHON) scripts/generate_docinfo.py \
-	    --output-dir="$(DOCINFO_DIR)"
-
-# CF Conventions HTML (i.e., cf-conventions.html)
-$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC).adoc $(MAIN_DOC_INC) $(MAIN_DOC_IMG) $(DOCINFO_FILES) | $(MAIN_DOC_BUILD_DIR)
-	$(ASCIIDOCTOR) --failure-level=WARN --verbose --trace $(HTML_OPTS) ${ASCIIDOCTOR_OPTS} $(MAIN_DOC).adoc -D $(MAIN_DOC_BUILD_DIR)
-
-# CF Conventions PDF (i.e., cf-conventions.pdf)
-$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf: $(PDF_THEME) $(MAIN_DOC).adoc $(MAIN_DOC_INC) $(MAIN_DOC_IMG) | $(MAIN_DOC_BUILD_DIR)
-	$(ASCIIDOCTOR_PDF) --failure-level=WARN --verbose --trace -d book -a pdf-theme=$(PDF_THEME) ${ASCIIDOCTOR_OPTS} $(MAIN_DOC).adoc -D $(MAIN_DOC_BUILD_DIR)
-
-# CF Conformance HTML (i.e., conformance.html)
-$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_INC) $(DOCINFO_FILES) | $(CONF_DOC_BUILD_DIR)
-	$(ASCIIDOCTOR) --failure-level=WARN --verbose --trace $(HTML_OPTS) ${ASCIIDOCTOR_OPTS} $(CONF_DOC).adoc -D $(CONF_DOC_BUILD_DIR)
-
-# CF Conformance PDF (i.e., conformance.pdf)
-$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_INC) | $(CONF_DOC_BUILD_DIR)
-	$(ASCIIDOCTOR_PDF) --failure-level=WARN --verbose --trace -d book ${ASCIIDOCTOR_OPTS} $(CONF_DOC).adoc -D $(CONF_DOC_BUILD_DIR)
-
-# ------------------------------------------------------------
-# Author metadata generation
-# ------------------------------------------------------------
-
-# Generate all author metadata representations in a single invocation.
-about-authors.adoc zenodo-record.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
-	$(PYTHON) scripts/update_authors.py \
-	    --authors-adoc=authors.adoc \
-	    --write-about-authors=about-authors.adoc \
-	    --update-zenodo=zenodo-record.json \
-	    --update-citation=CITATION.cff
-
-# Zenodo editorial workflow
-.PHONY: metadata zenodo-prepare zenodo-files zenodo-fetch zenodo-diff
-.PHONY: zenodo-import zenodo-deposit zenodo-metadata-upload
-.PHONY: zenodo-files-diff zenodo-files-upload zenodo-verify zenodo-record
-
-metadata: zenodo-prepare
-
-zenodo-prepare: authors | check-tools-python
-	$(ZENODO) prepare
-
-zenodo-files:
-	$(ZENODO) files
-
-zenodo-fetch:
-	$(ZENODO) fetch
-
-zenodo-diff:
-	$(ZENODO) diff
-
-zenodo-import:
-	$(ZENODO) import
-
-zenodo-deposit:
-	$(ZENODO) deposit
-
-zenodo-metadata-upload:
-	$(ZENODO) metadata-upload $(ZENODO_MODE) --replace --prune
-
-zenodo-files-diff:
-	$(ZENODO) files-diff
-
-zenodo-files-upload:
-	$(ZENODO) files-upload $(ZENODO_MODE) --replace --prune
-
-zenodo-verify:
-	$(ZENODO) verify
-
-# Execute each step in order, even under make -j.
-zenodo-record:
-	$(MAKE) metadata
-	$(MAKE) zenodo-files
-	$(MAKE) zenodo-fetch
-	$(MAKE) zenodo-diff
-	$(MAKE) zenodo-import
-	$(MAKE) zenodo-deposit
-	$(MAKE) zenodo-files-diff
-	$(MAKE) zenodo-metadata-upload
-	$(MAKE) zenodo-files-upload
-ifneq ($(ZENODO_DRY_RUN),1)
-	$(MAKE) zenodo-fetch
-	$(MAKE) zenodo-verify
-	$(MAKE) zenodo-import
-endif
-
-$(BUILD_DIR):
-	mkdir -vp $(BUILD_DIR)
-
-clean:
-	rm -rvf $(BUILD_DIR)
-
-#Rules to build non-static images. See MAIN_DOC_IMG_BLD above
-images/%.svg: images/%.gv
-	$(DOT) -Tsvg $< -o $@
-# ------------------------------------------------------------
-
-# Tests
-test-links: check-tools-lychee html
-	@mkdir -p $(TESTS_DIR)
-	@echo "Checking links with lychee..."
-	@$(LYCHEE) --config "$(LYCHEE_CONFIG)" $(LYCHEE_OPTIONS) \
-	  --output "$(LYCHEE_TESTS)" \
-	  $(LYCHEE_EXCLUDE) \
-	  $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html \
-	  $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html; \
-	rc=$$?; \
-	if [ $$rc -eq 0 ]; then \
-	  echo "Link check OK. Report written to $(LYCHEE_TESTS)"; \
-	else \
-	  echo "Link check FAILED (exit code $$rc). See $(LYCHEE_TESTS) for details."; \
-	  exit $$rc; \
-	fi
-
-# Tool checks
+# Check every tool, even after a failure, and report the overall result.
 check-tools:
 	@fail=0; \
-	for t in check-tools-make check-tools-ruby check-tools-asciidoctor check-tools-dot check-tools-asciidoctor-pdf check-tools-python check-tools-lychee; do \
-	  echo "== $$t =="; \
-	  if $(MAKE) -s $$t; then \
-	    echo "== OK"; \
-	  else \
-	    echo "== FAIL"; \
-	    fail=1; \
-	  fi; \
-	  echo ""; \
+	for t in check-tools-make check-tools-ruby check-tools-python \
+	         check-tools-bash check-tools-date check-tools-asciidoctor check-tools-asciidoctor-pdf \
+	         check-tools-dot check-tools-lychee; do \
+	    echo "== $$t =="; \
+	    if $(MAKE) --no-print-directory -s $$t; then \
+	        echo "== OK"; \
+	    else \
+	        echo "== FAIL"; \
+	        fail=1; \
+	    fi; \
+	    echo ""; \
 	done; \
 	if [ $$fail -ne 0 ]; then \
-	  echo "ERROR: one or more required tools checks failed."; \
-	  exit 1; \
+	    echo "ERROR: one or more tool checks failed."; \
+	    exit 1; \
 	fi
 
-check-tools-html: check-tools-ruby check-tools-asciidoctor check-tools-dot
+# Output format checks do not require unrelated tools.
+check-tools-html: check-tools-asciidoctor
+check-tools-pdf: check-tools-asciidoctor-pdf
 
-check-tools-pdf: check-tools-html check-tools-asciidoctor-pdf
-
-
+# Language interpreters and shell.
 check-tools-ruby:
-	@command -v $(word 1,$(RUBY)) >/dev/null 2>&1 || { \
-	  echo "ERROR: ruby not found."; \
-	  echo "       Install it via apt (e.g. apt install ruby) or conda-forge."; \
-	  exit 1; }
 	@$(RUBY) -v >/dev/null 2>&1 || { \
-	  echo "ERROR: ruby not runnable."; exit 1; }
+	    echo "ERROR: Ruby is not available or not runnable."; \
+	    echo "       Install Ruby via your package manager or conda-forge."; exit 1; }
 
+check-tools-python:
+	@$(PYTHON) -V >/dev/null 2>&1 || { \
+	    echo "ERROR: Python is not available or not runnable."; \
+	    echo "       Install Python 3 via your package manager or conda-forge."; exit 1; }
+
+check-tools-bash:
+	@$(BASH) --version >/dev/null 2>&1 || { \
+	    echo "ERROR: Bash is not available or not runnable."; exit 1; }
+
+# GNU date is needed for document release attributes.
+check-tools-date:
+	@LC_ALL=C date -u -d '2000-01-01' +%Y >/dev/null 2>&1 || { \
+	    echo "ERROR: GNU-compatible date is required."; exit 1; }
+
+# AsciiDoc converters.
 check-tools-asciidoctor:
-	@command -v $(word 1,$(ASCIIDOCTOR)) >/dev/null 2>&1 || { \
-	  echo "ERROR: asciidoctor not found."; \
-	  echo "       Install it via apt (e.g. apt install asciidoctor), conda-forge, or RubyGems."; \
-	  echo "       RubyGems: gem install asciidoctor"; \
-	  exit 1; }
 	@$(ASCIIDOCTOR) -V >/dev/null 2>&1 || { \
-	  echo "ERROR: asciidoctor not runnable."; exit 1; }
+	    echo "ERROR: Asciidoctor is not available or not runnable."; \
+	    echo "       RubyGems: gem install asciidoctor"; exit 1; }
 
 check-tools-asciidoctor-pdf:
 	@$(ASCIIDOCTOR_PDF) -V >/dev/null 2>&1 || { \
-	  echo "ERROR: asciidoctor-pdf not found."; \
-	  echo "       Install it via apt (e.g. apt install asciidoctor-pdf)"; \
-	  echo "       or via RubyGems: gem install asciidoctor-pdf"; \
-	  exit 1; }
+	    echo "ERROR: Asciidoctor PDF is not available or not runnable."; \
+	    echo "       RubyGems: gem install asciidoctor-pdf"; \
+	    echo "       Alternatively set ASCIIDOCTOR_PDF='asciidoctor -r asciidoctor-pdf'."; exit 1; }
 
+# Document source resource generation.
 check-tools-dot:
-	@command -v $(word 1,$(DOT)) >/dev/null 2>&1 || { \
-	  echo "ERROR: dot (graphviz) not found."; \
-	  echo "       Install it via apt (e.g. apt install graphviz) or conda-forge."; \
-	  exit 1; }
 	@$(DOT) -V >/dev/null 2>&1 || { \
-	  echo "ERROR: dot not runnable."; exit 1; }
+	    echo "ERROR: Graphviz dot is not available or not runnable."; \
+	    echo "       Install Graphviz via your package manager or conda-forge."; exit 1; }
 
-check-tools-python:
-	@command -v $(word 1,$(PYTHON)) >/dev/null 2>&1 || { \
-	  echo "ERROR: python not found."; \
-	  echo "       Install it via apt (e.g. apt install python3) or conda-forge."; \
-	  exit 1; }
-	@$(PYTHON) -V >/dev/null 2>&1 || { \
-	  echo "ERROR: python not runnable."; exit 1; }
-
+# Link validation; older or unrecognised versions only produce a warning.
+LYCHEE_MIN_VERSION := 0.24.2
 check-tools-lychee:
-	@command -v $(word 1,$(LYCHEE)) >/dev/null 2>&1 || { \
-	  echo "ERROR: lychee not found."; \
-	  echo "       Install it via apt (e.g. apt install lychee), conda-forge, or cargo."; \
-	  exit 1; }
-	@$(LYCHEE) --version >/dev/null 2>&1 || { \
-	  echo "ERROR: lychee not runnable."; exit 1; }
+	@output=$$($(LYCHEE) --version 2>/dev/null) || { \
+	    echo "ERROR: Lychee is not available or not runnable."; \
+	    echo "       Install Lychee via your package manager, conda-forge or Cargo."; exit 1; }; \
+	echo "$$output"; \
+	version=$$(printf '%s\n' "$$output" | awk 'NR == 1 {print $$2}'); \
+	if ! printf '%s\n' "$$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then \
+	    echo "WARNING: Could not determine the Lychee release version."; \
+	elif ! printf '%s\n' "$$version" | awk -F. -v min="$(LYCHEE_MIN_VERSION)" \
+	    '{split(min,m,"."); for(i=1;i<=3;i++) {if ($$i+0 > m[i]+0) exit 0; if ($$i+0 < m[i]+0) exit 1}}'; then \
+	    echo "WARNING: Lychee $(LYCHEE_MIN_VERSION) or later is recommended."; \
+	fi
 
+# GNU Make: warn rather than imposing a version requirement.
 check-tools-make:
+	@echo "GNU Make $(MAKE_VERSION)"
 ifeq ($(filter grouped-target,$(.FEATURES)),)
-	@echo "WARNING: GNU Make $(MAKE_VERSION) does not support grouped targets."
+	@echo "WARNING: This GNU Make version does not support grouped targets."
 	@echo "         GNU Make 4.3 or later is recommended."
-	@echo "         Author metadata generation may run multiple times."
-	@echo "         Avoid parallel builds to prevent concurrent file updates."
+	@echo "         Resource generation may run multiple times."
+	@echo "         Avoid parallel builds (-j); older versions may not support all rules."
 endif
-# ------------------------------------------------------------

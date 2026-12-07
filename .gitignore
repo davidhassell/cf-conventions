@@ -8,6 +8,7 @@ conformance.html
 conformance.pdf
 conformance_build/
 build/
+.build-work/
 .zenodo-work/
 .vscode/
 tests/

@@ -7,23 +7,11 @@
 # release validation and automated link checks.
 
 # ------------------------------------------------------------
-# Display and reporting
+# Reporting
 # ------------------------------------------------------------
-
-# Include details of redirects, including successful ones,
-# as they may require editorial review even when the
-# destination returns a successful HTTP status code.
-verbose = "info"
 
 # Generate a Markdown report suitable for review and archival.
 format = "markdown"
-
-# Use plain terminal output without ANSI colour sequences.
-mode = "plain"
-
-# Keep the interactive progress bar enabled.
-# Override with --no-progress in non-interactive environments.
-no_progress = false
 
 # ------------------------------------------------------------
 # Cache
