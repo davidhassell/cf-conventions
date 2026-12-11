@@ -209,7 +209,7 @@ CONF_DOC_PDF_CONFIG_FILE := $(BUILD_CONFIG_DIR)/$(CONF_DOC).pdf.json
 
 .PHONY: all html pdf conventions conventions-html conventions-pdf
 .PHONY: conformance conformance-html conformance-pdf
-.PHONY: authors metadata figures html-resources help
+.PHONY: authors version metadata figures html-resources help
 
 # Build all documents and local release metadata.
 all: metadata html pdf
@@ -244,7 +244,8 @@ help:
 	    '' \
 	    'Local metadata and resources:' \
 	    '  authors             Update derived author metadata' \
-	    '  metadata            Prepare local release metadata' \
+	    '  version             Update derived version metadata' \
+	    '  metadata            Update author and version metadata' \
 	    '  figures             Generate SVG source resources' \
 	    '  html-resources      Generate intermediate HTML resources' \
 	    '' \
@@ -276,9 +277,17 @@ about-authors.adoc zenodo-record.json CITATION.cff &: authors.adoc scripts/updat
 	    --update-zenodo=zenodo-record.json \
 	    --update-citation=CITATION.cff
 
-# Prepare release metadata locally, using the canonical version.adoc values.
-metadata: authors | check-tools-python
-	$(PYTHON) scripts/zenodo.py prepare
+# Propagate canonical version metadata to bibliographic resources.
+version: | check-tools-python
+	$(PYTHON) scripts/update_version.py \
+	    --version-adoc=version.adoc \
+	    --update-citation=CITATION.cff \
+	    --update-zenodo=zenodo-record.json
+
+# Synchronise author and version metadata sequentially.
+# Both operations update shared metadata files.
+metadata: authors
+	$(MAKE) version
 
 
 # ------------------------------------------------------------
