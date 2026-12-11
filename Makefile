@@ -18,10 +18,6 @@ BUILD_CONFIG_DIR ?= $(BUILD_WORK_DIR)/config
 MAIN_DOC_BUILD_DIR ?= $(BUILD_DIR)
 CONF_DOC_BUILD_DIR ?= $(BUILD_DIR)
 
-# Working directory for generated HTML docinfo resources.
-HTML_DOCINFO_DIR ?= $(BUILD_WORK_DIR)/docinfo
-
-
 # ------------------------------------------------------------
 # Document sources and dependencies
 # ------------------------------------------------------------
@@ -67,24 +63,24 @@ CONF_DOC_DEPS := $(CONF_DOC_SRC) $(CONF_DOC_INC)
 
 
 # ------------------------------------------------------------
-# Output format resources
+# Document presentation resources
 # ------------------------------------------------------------
 
+THEMES_DIR := themes
+
 # HTML resources
+HTML_THEME_DIR := $(THEMES_DIR)/html
 
-# CSS and JavaScript files for light and dark theme switching.
-HTML_THEME_FILES := themes/light-theme.css \
-                    themes/dark-theme.css \
-                    themes/theme-switcher.js
-
-# Intermediate Asciidoctor docinfo files embedded in both HTML documents.
-HTML_DOCINFO_FILES := $(HTML_DOCINFO_DIR)/docinfo.html \
-                      $(HTML_DOCINFO_DIR)/docinfo-footer.html
+# Shared fragments embedded by Asciidoctor in both HTML documents.
+# Edit these files directly, retaining Asciidoctor's docinfo filenames.
+HTML_DOCINFO_FILES := $(HTML_THEME_DIR)/docinfo.html \
+                      $(HTML_THEME_DIR)/docinfo-footer.html
 
 # PDF resources
+PDF_THEME_DIR := $(THEMES_DIR)/pdf
 
 # CF Conventions uses a custom PDF theme; CF Conformance uses the default.
-MAIN_DOC_PDF_THEME ?= default-theme-CF-version.yml
+MAIN_DOC_PDF_THEME ?= $(PDF_THEME_DIR)/default-theme-CF-version.yml
 
 
 # ------------------------------------------------------------
@@ -170,7 +166,7 @@ ADOC_HTML_OPTS := -b html5 \
                   -a data-uri \
                   -a 'webfonts!' \
                   -a docinfo=shared \
-                  -a docinfodir="$(abspath $(HTML_DOCINFO_DIR))"
+                  -a docinfodir="$(abspath $(HTML_THEME_DIR))"
 
 # Explicit PDF backend also supports asciidoctor with the PDF extension.
 ADOC_PDF_OPTS := -b pdf -d book
@@ -209,7 +205,7 @@ CONF_DOC_PDF_CONFIG_FILE := $(BUILD_CONFIG_DIR)/$(CONF_DOC).pdf.json
 
 .PHONY: all html pdf conventions conventions-html conventions-pdf
 .PHONY: conformance conformance-html conformance-pdf
-.PHONY: authors version metadata figures html-resources help
+.PHONY: authors version metadata figures help
 
 # Build all documents and local release metadata.
 all: metadata html pdf
@@ -229,7 +225,6 @@ conformance-pdf:  $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf
 # Prepare local metadata and resources independently.
 authors: about-authors.adoc zenodo-record.json CITATION.cff
 figures: $(addprefix images/,$(MAIN_DOC_IMG_BLD))
-html-resources: $(HTML_DOCINFO_FILES)
 
 # List the main operations without running a build.
 help:
@@ -247,7 +242,6 @@ help:
 	    '  version             Update derived version metadata' \
 	    '  metadata            Update author and version metadata' \
 	    '  figures             Generate SVG source resources' \
-	    '  html-resources      Generate intermediate HTML resources' \
 	    '' \
 	    'Validation and maintenance:' \
 	    '  check-tools         Check all build and validation tools' \
@@ -297,15 +291,6 @@ metadata: authors
 # SVG files are referenced by the AsciiDoc sources, not specific to a backend.
 images/%.svg: images/%.gv | check-tools-dot
 	$(DOT) -Tsvg "$<" -o "$@"
-
-
-# ------------------------------------------------------------
-# HTML conversion resource generation
-# ------------------------------------------------------------
-
-# Generate both docinfo files in one invocation.
-$(HTML_DOCINFO_FILES) &: scripts/generate_docinfo.py $(HTML_THEME_FILES) | check-tools-python
-	$(PYTHON) scripts/generate_docinfo.py --output-dir="$(HTML_DOCINFO_DIR)"
 
 
 # ------------------------------------------------------------
@@ -478,8 +463,6 @@ clean:
 	rm -f -- "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf"
 	rm -f -- "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html"
 	rm -f -- "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
-	rm -f -- "$(HTML_DOCINFO_DIR)/docinfo.html"
-	rm -f -- "$(HTML_DOCINFO_DIR)/docinfo-footer.html"
 	rm -f -- "$(MAIN_DOC_HTML_CONFIG_FILE)" "$(MAIN_DOC_HTML_CONFIG_FILE:.json=.built.json)"
 	rm -f -- "$(MAIN_DOC_PDF_CONFIG_FILE)" "$(MAIN_DOC_PDF_CONFIG_FILE:.json=.built.json)"
 	rm -f -- "$(CONF_DOC_HTML_CONFIG_FILE)" "$(CONF_DOC_HTML_CONFIG_FILE:.json=.built.json)"
@@ -498,7 +481,7 @@ clean:
 # path. Reject it before executing any recipe, including clean.
 # GNU Make uses whitespace to separate target and prerequisite names.
 BUILD_DIR_VARS := BUILD_DIR BUILD_WORK_DIR BUILD_CONFIG_DIR MAIN_DOC_BUILD_DIR CONF_DOC_BUILD_DIR \
-                  HTML_DOCINFO_DIR TESTS_DIR ZENODO_WORK_DIR ZENODO_ARTIFACT_DIR
+                  TESTS_DIR ZENODO_WORK_DIR ZENODO_ARTIFACT_DIR
 $(foreach var,$(BUILD_DIR_VARS),$(if $(filter 1,$(words $($(var)))),,$(error $(var) must be a non-empty path without whitespace)))
 $(if $(strip $(LYCHEE_REPORT_FILE)),,$(error LYCHEE_REPORT_FILE must not be empty))
 
