@@ -205,7 +205,7 @@ CONF_DOC_PDF_CONFIG_FILE := $(BUILD_CONFIG_DIR)/$(CONF_DOC).pdf.json
 
 .PHONY: all html pdf conventions conventions-html conventions-pdf
 .PHONY: conformance conformance-html conformance-pdf
-.PHONY: authors version metadata figures help
+.PHONY: authors version metadata figures help info
 
 # Build all documents and local release metadata.
 all: metadata html pdf
@@ -249,12 +249,66 @@ help:
 	    '  test-links          Build HTML and check links with Lychee' \
 	    '  clean               Remove known generated files only' \
 	    '  help                Show this help' \
+	    '  info                Show effective build configuration' \
 	    '' \
 	    'Zenodo (explicit editorial operations):' \
 	    '  zenodo-prepare      Update local release metadata and reviewed file manifest' \
 	    '  zenodo-record       Push local record and reviewed files (does not publish)' \
 	    '' \
 	    'See the Makefile for configuration and RELEASE.md for the release procedure.'
+
+
+# Display the effective configuration without building or modifying files.
+# Useful for diagnosing command-line and environment overrides.
+info:
+	@printf '%s\n' \
+	    'CF Conventions documentation build' \
+	    '' \
+	    'Document configuration:' \
+	    "  CF version:         $$(sed -n 's/^:version:[[:space:]]*//p' version.adoc | head -n1)" \
+	    "  Release date:       $(DOC_RELEASE_DATE_ISO)" \
+	    "  Rendering mode:     $(DOC_STATUS)" \
+	    '' \
+	    'Build directories:' \
+	    "  Build:              $(BUILD_DIR)" \
+	    "  Working files:      $(BUILD_WORK_DIR)" \
+	    "  CF Conventions:     $(MAIN_DOC_BUILD_DIR)" \
+	    "  CF Conformance:     $(CONF_DOC_BUILD_DIR)" \
+	    "  Configuration:      $(BUILD_CONFIG_DIR)" \
+	    "  Tests:              $(TESTS_DIR)" \
+	    '' \
+	    'Build provenance:' \
+	    "  Context:            $(BUILD_CONTEXT)" \
+	    "  Repository:         $(BUILD_REPOSITORY)" \
+	    "  Ref:                $(BUILD_REF)" \
+	    "  Revision:           $(BUILD_REVISION)" \
+	    "  Timestamp (UTC):    $(BUILD_TIMESTAMP)" \
+	    '' \
+	    'Build and validation tools:' \
+	    "  GNU Make:           $(MAKE_VERSION)" \
+	    "  Ruby:               $(RUBY)" \
+	    "  Python:             $(PYTHON)" \
+	    "  Bash:               $(BASH)" \
+	    "  HTML converter:     $(ASCIIDOCTOR)" \
+	    "  PDF converter:      $(ASCIIDOCTOR_PDF)" \
+	    "  Graphviz:           $(DOT)" \
+	    "  Link checker:       $(LYCHEE)" \
+	    '' \
+	    'Document conversion:' \
+	    "  PDF theme:          $(MAIN_DOC_PDF_THEME)" \
+	    "  Extra options:      $(ADOC_EXTRA_OPTS)" \
+	    '' \
+	    'Link validation:' \
+	    "  Configuration:      $(LYCHEE_CONFIG_FILE)" \
+	    "  Report:             $(LYCHEE_REPORT_FILE)" \
+	    "  Display options:    $(LYCHEE_DISPLAY_OPTS)" \
+	    "  Extra options:      $(LYCHEE_OPTS)" \
+	    "  Exclusions:         $(LYCHEE_EXCLUDE)" \
+	    '' \
+	    'Zenodo configuration:' \
+	    "  Artifacts:          $(ZENODO_ARTIFACT_DIR)" \
+	    "  Working directory:  $(ZENODO_WORK_DIR)" \
+	    "  Dry run:            $(ZENODO_DRY_RUN)"
 
 
 # ------------------------------------------------------------
