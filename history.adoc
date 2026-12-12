@@ -5,12 +5,16 @@
 [[revhistory, Revision History]]
 == Revision History
 
-=== Version 1.14-draft (most recent first)
+=== Version 1.14 (09 December 2026)
 
+* {issues}634[Issue #634]: Fix various trivial defects
+* {issues}607[Issue #607]: Add a dark scheme for rendering the document in HTML, and a switch to change scheme
+* {issues}670[Issue #670]: Time-dependent rotated latitude-longitude grid mapping
+* {issues}658[Issue #658]: Correct years in Example 7.12
 * {issues}647[Issue #647]: Add Appendix D entry for atmospheric_hybrid_sigma_ln_pressure_coordinate
 * {issues}624[Issue #624], {issues}625[Issue #625]: Consistent representation of datetimes and use of calendar attribute
-* {issues}433[Issue #619]: Convention for reduced Gaussian grid parameters
-* {issues}610[Issue #610]: Clarify the CF prohibition of the UDUNITS syntax for scale factors and additive offsets to units
+* {issues}619[Issue #619], {issues}668[Issue #668]: Convention for reduced Gaussian grid parameters
+* {issues}620[Issue #620]: Clarify the CF prohibition of the UDUNITS syntax for scale factors and additive offsets to units
 * {issues}635[Issue #635]: Revision of section 4.3 to improve its clarity
 * {issues}623[Issue #623]: Consistently refer to "CF conventions" and use of impersonal form
 
@@ -217,7 +221,7 @@
 * {tickets}32.html[Ticket #32]: Fixed defect in <<coordinate-system>>.
 * {tickets}30.html[Ticket #30]: Fixed defect in <<atm-sigma-coord-ex,Example 4.3, “Atmosphere sigma coordinate”>>.
 
-=== Version 1.3 (4 May 2008)
+=== Version 1.3 (7 November 2008)
 
 * {tickets}26.html[Ticket #26]: <<flags>>, <<attribute-appendix>>, <<standard-name-modifiers>> : Enhanced the Flags definition to support bit field notation using a **`flag_masks`** attribute.
 
