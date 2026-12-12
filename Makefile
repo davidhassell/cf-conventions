@@ -763,20 +763,6 @@ info:
 	    'DOI (version.adoc):'                 "$(DOC_DOI)" \
 	    'Publisher (version.adoc):'           "$(DOC_PUBLISHER)" \
 	    'Rendering mode (DOC_STATUS):'        "$(DOC_STATUS)"
-	@printf '\nBuild directories:\n'
-	@printf '  %-40s %s\n' \
-	    'Build (BUILD_DIR):'                      "$(BUILD_DIR)" \
-	    'Working files (BUILD_WORK_DIR):'         "$(BUILD_WORK_DIR)" \
-	    'CF Conventions (MAIN_DOC_BUILD_DIR):'    "$(MAIN_DOC_BUILD_DIR)" \
-	    'CF Conformance (CONF_DOC_BUILD_DIR):'    "$(CONF_DOC_BUILD_DIR)" \
-	    'Configuration (BUILD_CONFIG_DIR):'       "$(BUILD_CONFIG_DIR)" \
-	    'Tests (TESTS_DIR):'                      "$(TESTS_DIR)"
-	@printf '\nDocument artifacts:\n'
-	@printf '  %-40s %s\n' \
-	    'CF Conventions HTML:'                   "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html" \
-	    'CF Conventions PDF:'                    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf" \
-	    'CF Conformance HTML:'                   "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html" \
-	    'CF Conformance PDF:'                    "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
 	@printf '\nBuild provenance:\n'
 	@printf '  %-40s %s\n' \
 	    'Context (BUILD_CONTEXT):'                "$(BUILD_CONTEXT)" \
@@ -787,6 +773,27 @@ info:
 	    'Commit date:'                           "$(GIT_COMMIT_DATE)" \
 	    'Git worktree:'                           "$(GIT_WORKTREE)" \
 	    'Build time UTC (BUILD_TIMESTAMP):'      "$(BUILD_TIMESTAMP)"
+	@printf '\nDocument presentation and conversion:\n'
+	@printf '  %-40s %s\n' \
+	    'HTML resources:'                         "$(HTML_THEME_DIR)" \
+	    'HTML docinfo:'                           "$(notdir $(HTML_DOCINFO_FILES))" \
+	    'Conventions PDF (MAIN_DOC_PDF_THEME):'    "$(MAIN_DOC_PDF_THEME)" \
+	    'CF Conformance PDF theme:'               'Asciidoctor default' \
+	    'Extra options (ADOC_EXTRA_OPTS):'        "$(ADOC_EXTRA_OPTS)"
+	@printf '\nDocument artifacts:\n'
+	@printf '  %-40s %s\n' \
+	    'CF Conventions HTML:'                   "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html" \
+	    'CF Conventions PDF:'                    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf" \
+	    'CF Conformance HTML:'                   "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html" \
+	    'CF Conformance PDF:'                    "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
+	@printf '\nBuild directories:\n'
+	@printf '  %-40s %s\n' \
+	    'Build (BUILD_DIR):'                      "$(BUILD_DIR)" \
+	    'Working files (BUILD_WORK_DIR):'         "$(BUILD_WORK_DIR)" \
+	    'CF Conventions (MAIN_DOC_BUILD_DIR):'    "$(MAIN_DOC_BUILD_DIR)" \
+	    'CF Conformance (CONF_DOC_BUILD_DIR):'    "$(CONF_DOC_BUILD_DIR)" \
+	    'Configuration (BUILD_CONFIG_DIR):'       "$(BUILD_CONFIG_DIR)" \
+	    'Tests (TESTS_DIR):'                      "$(TESTS_DIR)"
 	@printf '\nBuild and validation tools:\n'
 	@printf '  %-40s %s\n' \
 	    'GNU Make:'                               "$(MAKE_VERSION)" \
@@ -799,13 +806,6 @@ info:
 	    'PDF converter (ASCIIDOCTOR_PDF):'        "$(ASCIIDOCTOR_PDF)" \
 	    'Graphviz (DOT):'                         "$(DOT)" \
 	    'Link checker (LYCHEE):'                  "$(LYCHEE)"
-	@printf '\nDocument presentation and conversion:\n'
-	@printf '  %-40s %s\n' \
-	    'HTML resources:'                         "$(HTML_THEME_DIR)" \
-	    'HTML docinfo:'                           "$(notdir $(HTML_DOCINFO_FILES))" \
-	    'Conventions PDF (MAIN_DOC_PDF_THEME):'    "$(MAIN_DOC_PDF_THEME)" \
-	    'CF Conformance PDF theme:'               'Asciidoctor default' \
-	    'Extra options (ADOC_EXTRA_OPTS):'        "$(ADOC_EXTRA_OPTS)"
 	@printf '\nLink validation:\n'
 	@printf '  %-40s %s\n' \
 	    'Configuration (LYCHEE_CONFIG_FILE):'     "$(LYCHEE_CONFIG_FILE)" \
