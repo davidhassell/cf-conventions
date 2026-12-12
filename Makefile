@@ -31,12 +31,12 @@ MAIN_DOC_SRC := $(MAIN_DOC).adoc
 # revision history and bibliography.
 MAIN_DOC_INC := version toc-extra authors about-authors
 MAIN_DOC_INC += ch01 ch02 ch03 ch04 ch05 ch06 ch07 ch08 ch09
-MAIN_DOC_INC += appa appb appc appd appe appf appg apph appi appj appk appl
+MAIN_DOC_INC += appa appb appc appd appe appf appg apph appi appj appk appl appm
 MAIN_DOC_INC += history bibliography
 MAIN_DOC_INC := $(addsuffix .adoc,$(MAIN_DOC_INC))
 
 # Static image dependencies.
-MAIN_DOC_IMG_STATIC := NFFFFFF-1.0.png
+MAIN_DOC_IMG_STATIC := NFFFFFF-1.0.png cc-zero.svg
 MAIN_DOC_IMG_STATIC += ci_1d_interpolation_subarea.svg ci_2d_interpolation_subarea.svg
 MAIN_DOC_IMG_STATIC += ci_bounds_interpolation.svg ci_dimensions_overview.svg
 MAIN_DOC_IMG_STATIC += ci_interpolation_coefficients.svg ci_interpolation_subarea_generation_process.svg
