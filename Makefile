@@ -375,7 +375,7 @@ figures: $(addprefix images/,$(MAIN_DOC_IMG_BLD))
 
 # Propagate canonical version metadata to bibliographic resources.
 version: | check-tools-python
-	@echo "Updating release metadata..."
+	@echo "[META  ] Updating release metadata..."
 	$(Q)$(PYTHON) scripts/update_version.py \
 	    --version-adoc=version.adoc \
 	    --update-citation=CITATION.cff \
@@ -393,7 +393,7 @@ metadata: authors
 
 # Validate existing artifacts without rebuilding any documents.
 check-artifacts: | check-tools-bash
-	@echo "Checking document artifacts..."
+	@echo "[CHECK ] Checking document artifacts..."
 	$(Q)$(BASH) scripts/check_build_artifacts.sh \
 	    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html" \
 	    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf" \
@@ -404,7 +404,7 @@ check-artifacts: | check-tools-bash
 # Reject empty or missing reports to prevent silent link extraction failures.
 test-links: html | check-tools-lychee
 	$(Q)mkdir -p "$$(dirname -- "$(LYCHEE_REPORT_FILE)")"
-	@echo "Checking links with lychee..."
+	@echo "[LINKS ] Checking links with lychee..."
 	$(Q)rm -f -- "$(LYCHEE_REPORT_FILE)"
 	$(Q)$(LYCHEE) --config "$(LYCHEE_CONFIG_FILE)" \
 	    --output "$(LYCHEE_REPORT_FILE)" \
@@ -416,13 +416,13 @@ test-links: html | check-tools-lychee
 	if [ $$rc -eq 0 ] && ! awk -F '|' \
 	    '$$2 ~ /Total[[:space:]]*$$/ { total = $$3 + 0 } END { exit !(total > 0) }' \
 	    "$(LYCHEE_REPORT_FILE)"; then \
-	    echo "ERROR: Lychee did not report any checked links." >&2; \
+	    echo "[LINKS ] ERROR: Lychee did not report any checked links." >&2; \
 	    exit 1; \
 	fi; \
 	if [ $$rc -eq 0 ]; then \
-	    echo "Link check OK. Report written to $(LYCHEE_REPORT_FILE)"; \
+	    echo "[LINKS ] Link check OK. Report written to $(LYCHEE_REPORT_FILE)"; \
 	else \
-	    echo "Link check FAILED (exit code $$rc). See $(LYCHEE_REPORT_FILE) for details."; \
+	    echo "[LINKS ] Link check FAILED (exit code $$rc). See $(LYCHEE_REPORT_FILE) for details."; \
 	    exit $$rc; \
 	fi
 
@@ -434,17 +434,17 @@ check-tools:
 	for t in check-tools-make check-tools-ruby check-tools-python \
 	         check-tools-bash check-tools-date check-tools-asciidoctor check-tools-asciidoctor-pdf \
 	         check-tools-dot check-tools-lychee; do \
-	    echo "== $$t =="; \
+	    echo "[TOOLS ] == $$t =="; \
 	    if $(MAKE) --no-print-directory $$t; then \
-	        echo "== OK"; \
+	        echo "[TOOLS ] == OK"; \
 	    else \
-	        echo "== FAIL"; \
+	        echo "[TOOLS ] == FAIL"; \
 	        fail=1; \
 	    fi; \
 	    echo ""; \
 	done; \
 	if [ $$fail -ne 0 ]; then \
-	    echo "ERROR: one or more tool checks failed."; \
+	    echo "[TOOLS ] ERROR: one or more tool checks failed."; \
 	    exit 1; \
 	fi
 
@@ -457,7 +457,7 @@ check-tools:
 # The Python CLI checks file existence and size, and calculates checksums.
 # No document conversion or network access is performed.
 zenodo-prepare: metadata | check-tools-python
-	@echo "Preparing local Zenodo file manifest..."
+	@echo "[ZENODO] Preparing local Zenodo file manifest..."
 	$(Q)$(ZENODO) files
 
 # Push the authoritative local record and its existing file manifest.
@@ -467,8 +467,8 @@ zenodo-prepare: metadata | check-tools-python
 # Replace changed files and prune remote-only files; never publish.
 zenodo-record: | check-tools-python
 	$(Q)case "$(ZENODO_DRY_RUN)" in 0|1) ;; *) \
-	    echo "ERROR: ZENODO_DRY_RUN must be 0 or 1." >&2; exit 1 ;; esac
-	@echo "Synchronising Zenodo draft (dry run: $(ZENODO_DRY_RUN))..."
+	    echo "[ZENODO] ERROR: ZENODO_DRY_RUN must be 0 or 1." >&2; exit 1 ;; esac
+	@echo "[ZENODO] Synchronising Zenodo draft (dry run: $(ZENODO_DRY_RUN))..."
 	$(Q)$(ZENODO) fetch
 	$(Q)$(ZENODO) diff
 	$(Q)$(ZENODO) deposit
@@ -488,7 +488,7 @@ endif
 # Remove known generated files, not entire directories. Preserve source
 # resources, persistent metadata and unrelated files in shared directories.
 clean:
-	@echo "Removing generated build files..."
+	@echo "[CLEAN ] Removing generated build files..."
 	$(Q)rm -f -- "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html"
 	$(Q)rm -f -- "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf"
 	$(Q)rm -f -- "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html"
@@ -513,7 +513,7 @@ clean:
 # Preserve these files if a recipe fails; they are versioned source resources.
 .PRECIOUS: about-authors.adoc zenodo-record.json CITATION.cff
 about-authors.adoc zenodo-record.json CITATION.cff &: authors.adoc scripts/update_authors.py | check-tools-python
-	@echo "Updating author metadata..."
+	@echo "[META  ] Updating author metadata..."
 	$(Q)$(PYTHON) scripts/update_authors.py \
 	    --authors-adoc=authors.adoc \
 	    --write-about-authors=about-authors.adoc \
@@ -522,7 +522,7 @@ about-authors.adoc zenodo-record.json CITATION.cff &: authors.adoc scripts/updat
 
 # SVG files are referenced by the AsciiDoc sources, not specific to a backend.
 images/%.svg: images/%.gv | check-tools-dot
-	@echo "Generating $@"
+	@echo "[BUILD ] Generating $@"
 	$(Q)$(DOT) -Tsvg "$<" -o "$@"
 
 
@@ -537,7 +537,7 @@ images/%.svg: images/%.gv | check-tools-dot
 
 # CF Conventions
 $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC_DEPS) $(HTML_DOCINFO_FILES) $(MAIN_DOC_HTML_CONFIG_FILE) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
-	@echo "Building $@"
+	@echo "[BUILD ] Building $@"
 	$(Q)rm -f -- "$@"
 	$(Q)$(MAIN_DOC_HTML_CMD)
 	$(Q)$(BASH) scripts/check_build_artifacts.sh "$@"
@@ -545,7 +545,7 @@ $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html: $(MAIN_DOC_DEPS) $(HTML_DOCINFO_FILES) $
 
 # CF Conformance
 $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_DEPS) $(HTML_DOCINFO_FILES) $(CONF_DOC_HTML_CONFIG_FILE) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-html check-tools-bash
-	@echo "Building $@"
+	@echo "[BUILD ] Building $@"
 	$(Q)rm -f -- "$@"
 	$(Q)$(CONF_DOC_HTML_CMD)
 	$(Q)$(BASH) scripts/check_build_artifacts.sh "$@"
@@ -555,7 +555,7 @@ $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html: $(CONF_DOC_DEPS) $(HTML_DOCINFO_FILES) $
 
 # CF Conventions
 $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf: $(MAIN_DOC_DEPS) $(MAIN_DOC_PDF_THEME) $(MAIN_DOC_PDF_CONFIG_FILE) scripts/check_build_artifacts.sh | $(MAIN_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
-	@echo "Building $@"
+	@echo "[BUILD ] Building $@"
 	$(Q)rm -f -- "$@"
 	$(Q)$(MAIN_DOC_PDF_CMD)
 	$(Q)$(BASH) scripts/check_build_artifacts.sh "$@"
@@ -563,7 +563,7 @@ $(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf: $(MAIN_DOC_DEPS) $(MAIN_DOC_PDF_THEME) $(
 
 # CF Conformance
 $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_DEPS) $(CONF_DOC_PDF_CONFIG_FILE) scripts/check_build_artifacts.sh | $(CONF_DOC_BUILD_DIR) check-build-config check-tools-pdf check-tools-bash
-	@echo "Building $@"
+	@echo "[BUILD ] Building $@"
 	$(Q)rm -f -- "$@"
 	$(Q)$(CONF_DOC_PDF_CMD)
 	$(Q)$(BASH) scripts/check_build_artifacts.sh "$@"
@@ -574,7 +574,7 @@ $(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf: $(CONF_DOC_DEPS) $(CONF_DOC_PDF_CONFIG_FI
 
 # Create output directories only when needed. Remove duplicate directory names.
 $(sort $(MAIN_DOC_BUILD_DIR) $(CONF_DOC_BUILD_DIR)):
-	@echo "Creating $@"
+	@echo "[BUILD ] Creating $@"
 	$(Q)mkdir -p "$@"
 
 
@@ -583,10 +583,10 @@ $(sort $(MAIN_DOC_BUILD_DIR) $(CONF_DOC_BUILD_DIR)):
 .PHONY: check-build-config
 check-build-config:
 	$(Q)case "$(DOC_STATUS)" in DRAFT|RC|FINAL) ;; *) \
-	    echo "ERROR: DOC_STATUS must be DRAFT, RC or FINAL." >&2; exit 1 ;; esac
+	    echo "[BUILD ] ERROR: DOC_STATUS must be DRAFT, RC or FINAL." >&2; exit 1 ;; esac
 	$(Q)test -n "$(DOC_RELEASE_DATE_ISO)" && \
 	    LC_ALL=C date -u -d "$(DOC_RELEASE_DATE_ISO)" +%Y >/dev/null 2>&1 || { \
-	    echo "ERROR: DOC_RELEASE_DATE_ISO is missing or invalid (GNU date required)." >&2; exit 1; }
+	    echo "[BUILD ] ERROR: DOC_RELEASE_DATE_ISO is missing or invalid (GNU date required)." >&2; exit 1; }
 
 .PHONY: FORCE_BUILD_CONFIG
 FORCE_BUILD_CONFIG:
@@ -622,62 +622,62 @@ check-tools-pdf: check-tools-asciidoctor-pdf
 # Language interpreters and shell.
 check-tools-ruby:
 	$(Q)$(RUBY) -v >/dev/null 2>&1 || { \
-	    echo "ERROR: Ruby is not available or not runnable."; \
-	    echo "       Install Ruby via your package manager or conda-forge."; exit 1; }
+	    echo "[TOOLS ] ERROR: Ruby is not available or not runnable."; \
+	    echo "[TOOLS ]        Install Ruby via your package manager or conda-forge."; exit 1; }
 
 check-tools-python:
 	$(Q)$(PYTHON) -V >/dev/null 2>&1 || { \
-	    echo "ERROR: Python is not available or not runnable."; \
-	    echo "       Install Python 3 via your package manager or conda-forge."; exit 1; }
+	    echo "[TOOLS ] ERROR: Python is not available or not runnable."; \
+	    echo "[TOOLS ]        Install Python 3 via your package manager or conda-forge."; exit 1; }
 
 check-tools-bash:
 	$(Q)$(BASH) --version >/dev/null 2>&1 || { \
-	    echo "ERROR: Bash is not available or not runnable."; exit 1; }
+	    echo "[TOOLS ] ERROR: Bash is not available or not runnable."; exit 1; }
 
 # GNU date is needed for document release attributes.
 check-tools-date:
 	$(Q)LC_ALL=C date -u -d '2000-01-01' +%Y >/dev/null 2>&1 || { \
-	    echo "ERROR: GNU-compatible date is required."; exit 1; }
+	    echo "[TOOLS ] ERROR: GNU-compatible date is required."; exit 1; }
 
 # AsciiDoc converters.
 check-tools-asciidoctor:
 	$(Q)$(ASCIIDOCTOR) -V >/dev/null 2>&1 || { \
-	    echo "ERROR: Asciidoctor is not available or not runnable."; \
-	    echo "       RubyGems: gem install asciidoctor"; exit 1; }
+	    echo "[TOOLS ] ERROR: Asciidoctor is not available or not runnable."; \
+	    echo "[TOOLS ]        RubyGems: gem install asciidoctor"; exit 1; }
 
 check-tools-asciidoctor-pdf:
 	$(Q)$(ASCIIDOCTOR_PDF) -V >/dev/null 2>&1 || { \
-	    echo "ERROR: Asciidoctor PDF is not available or not runnable."; \
-	    echo "       RubyGems: gem install asciidoctor-pdf"; \
-	    echo "       Alternatively set ASCIIDOCTOR_PDF='asciidoctor -r asciidoctor-pdf'."; exit 1; }
+	    echo "[TOOLS ] ERROR: Asciidoctor PDF is not available or not runnable."; \
+	    echo "[TOOLS ]        RubyGems: gem install asciidoctor-pdf"; \
+	    echo "[TOOLS ]        Alternatively set ASCIIDOCTOR_PDF='asciidoctor -r asciidoctor-pdf'."; exit 1; }
 
 # Document source resource generation.
 check-tools-dot:
 	$(Q)$(DOT) -V >/dev/null 2>&1 || { \
-	    echo "ERROR: Graphviz dot is not available or not runnable."; \
-	    echo "       Install Graphviz via your package manager or conda-forge."; exit 1; }
+	    echo "[TOOLS ] ERROR: Graphviz dot is not available or not runnable."; \
+	    echo "[TOOLS ]        Install Graphviz via your package manager or conda-forge."; exit 1; }
 
 check-tools-lychee:
 	$(Q)output=$$($(LYCHEE) --version 2>/dev/null) || { \
-	    echo "ERROR: Lychee is not available or not runnable."; \
-	    echo "       Install Lychee via your package manager, conda-forge or Cargo."; exit 1; }; \
-	echo "$$output"; \
+	    echo "[TOOLS ] ERROR: Lychee is not available or not runnable."; \
+	    echo "[TOOLS ]        Install Lychee via your package manager, conda-forge or Cargo."; exit 1; }; \
+	echo "[TOOLS ] $$output"; \
 	version=$$(printf '%s\n' "$$output" | awk 'NR == 1 {print $$2}'); \
 	if ! printf '%s\n' "$$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then \
-	    echo "WARNING: Could not determine the Lychee release version."; \
+	    echo "[TOOLS ] WARNING: Could not determine the Lychee release version."; \
 	elif ! printf '%s\n' "$$version" | awk -F. -v min="$(LYCHEE_MIN_VERSION)" \
 	    '{split(min,m,"."); for(i=1;i<=3;i++) {if ($$i+0 > m[i]+0) exit 0; if ($$i+0 < m[i]+0) exit 1}}'; then \
-	    echo "WARNING: Lychee $(LYCHEE_MIN_VERSION) or later is recommended."; \
+	    echo "[TOOLS ] WARNING: Lychee $(LYCHEE_MIN_VERSION) or later is recommended."; \
 	fi
 
 # GNU Make: warn rather than imposing a version requirement.
 check-tools-make:
-	@echo "GNU Make $(MAKE_VERSION)"
+	@echo "[TOOLS ] GNU Make $(MAKE_VERSION)"
 ifeq ($(filter grouped-target,$(.FEATURES)),)
-	@echo "WARNING: This GNU Make version does not support grouped targets."
-	@echo "         GNU Make 4.3 or later is recommended."
-	@echo "         Resource generation may run multiple times."
-	@echo "         Avoid parallel builds (-j); older versions may not support all rules."
+	@echo "[TOOLS ] WARNING: This GNU Make version does not support grouped targets."
+	@echo "[TOOLS ]          GNU Make 4.3 or later is recommended."
+	@echo "[TOOLS ]          Resource generation may run multiple times."
+	@echo "[TOOLS ]          Avoid parallel builds (-j); older versions may not support all rules."
 endif
 
 
