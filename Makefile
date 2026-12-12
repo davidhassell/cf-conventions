@@ -765,20 +765,20 @@ info:
 	    'Rendering mode (DOC_STATUS):'        "$(DOC_STATUS)"
 	@printf '\nBuild provenance:\n'
 	@printf '  %-40s %s\n' \
-	    'Context (BUILD_CONTEXT):'                "$(BUILD_CONTEXT)" \
-	    'Repository (BUILD_REPOSITORY):'          "$(BUILD_REPOSITORY)" \
-	    'Ref (BUILD_REF):'                        "$(BUILD_REF)" \
+	    'Build context (BUILD_CONTEXT):'           "$(BUILD_CONTEXT)" \
+	    'Repository URL (BUILD_REPOSITORY):'       "$(BUILD_REPOSITORY)" \
+	    'Git ref (BUILD_REF):'                     "$(BUILD_REF)" \
 	    'Revision (BUILD_REVISION):'              "$(BUILD_REVISION)" \
 	    'Git description:'                       "$(GIT_DESCRIPTION)" \
-	    'Commit date:'                           "$(GIT_COMMIT_DATE)" \
-	    'Git worktree:'                           "$(GIT_WORKTREE)" \
-	    'Build time UTC (BUILD_TIMESTAMP):'      "$(BUILD_TIMESTAMP)"
+	    'Git commit date:'                         "$(GIT_COMMIT_DATE)" \
+	    'Git worktree status:'                     "$(GIT_WORKTREE)" \
+	    'Build timestamp UTC (BUILD_TIMESTAMP):'   "$(BUILD_TIMESTAMP)"
 	@printf '\nDocument presentation and conversion:\n'
 	@printf '  %-40s %s\n' \
-	    'HTML resources:'                         "$(HTML_THEME_DIR)" \
-	    'HTML docinfo:'                           "$(notdir $(HTML_DOCINFO_FILES))" \
-	    'Conventions PDF (MAIN_DOC_PDF_THEME):'    "$(MAIN_DOC_PDF_THEME)" \
-	    'CF Conformance PDF theme:'               'Asciidoctor default' \
+	    'HTML docinfo directory:'                  "$(HTML_THEME_DIR)" \
+	    'HTML docinfo files:'                      "$(notdir $(HTML_DOCINFO_FILES))" \
+	    'CF Conventions PDF (MAIN_DOC_PDF_THEME):' "$(MAIN_DOC_PDF_THEME)" \
+	    'CF Conformance PDF:'                      'Asciidoctor default theme' \
 	    'Extra options (ADOC_EXTRA_OPTS):'        "$(ADOC_EXTRA_OPTS)"
 	@printf '\nDocument artifacts:\n'
 	@printf '  %-40s %s\n' \
@@ -788,15 +788,15 @@ info:
 	    'CF Conformance PDF:'                    "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
 	@printf '\nBuild directories:\n'
 	@printf '  %-40s %s\n' \
-	    'Build (BUILD_DIR):'                      "$(BUILD_DIR)" \
+	    'Default output (BUILD_DIR):'              "$(BUILD_DIR)" \
 	    'Working files (BUILD_WORK_DIR):'         "$(BUILD_WORK_DIR)" \
 	    'CF Conventions (MAIN_DOC_BUILD_DIR):'    "$(MAIN_DOC_BUILD_DIR)" \
 	    'CF Conformance (CONF_DOC_BUILD_DIR):'    "$(CONF_DOC_BUILD_DIR)" \
-	    'Configuration (BUILD_CONFIG_DIR):'       "$(BUILD_CONFIG_DIR)" \
-	    'Tests (TESTS_DIR):'                      "$(TESTS_DIR)"
+	    'Build configuration (BUILD_CONFIG_DIR):'  "$(BUILD_CONFIG_DIR)" \
+	    'Validation (TESTS_DIR):'                  "$(TESTS_DIR)"
 	@printf '\nBuild and validation tools:\n'
 	@printf '  %-40s %s\n' \
-	    'GNU Make:'                               "$(MAKE_VERSION)" \
+	    'GNU Make version:'                        "$(MAKE_VERSION)" \
 	    'Git:'                                   'git' \
 	    'GNU date:'                              'date' \
 	    'Ruby (RUBY):'                            "$(RUBY)" \
@@ -808,14 +808,14 @@ info:
 	    'Link checker (LYCHEE):'                  "$(LYCHEE)"
 	@printf '\nLink validation:\n'
 	@printf '  %-40s %s\n' \
-	    'Configuration (LYCHEE_CONFIG_FILE):'     "$(LYCHEE_CONFIG_FILE)" \
-	    'Report (LYCHEE_REPORT_FILE):'            "$(LYCHEE_REPORT_FILE)" \
+	    'Configuration file (LYCHEE_CONFIG_FILE):' "$(LYCHEE_CONFIG_FILE)" \
+	    'Report file (LYCHEE_REPORT_FILE):'        "$(LYCHEE_REPORT_FILE)" \
 	    'Display options (LYCHEE_DISPLAY_OPTS):'  "$(LYCHEE_DISPLAY_OPTS)" \
 	    'Extra options (LYCHEE_OPTS):'            "$(LYCHEE_OPTS)" \
 	    'Exclusions (LYCHEE_EXCLUDE):'            "$(LYCHEE_EXCLUDE)"
 	@printf '\nZenodo configuration:\n'
 	@printf '  %-40s %s\n' \
-	    'Local record:'                          'zenodo-record.json' \
+	    'Local record file:'                       'zenodo-record.json' \
 	    'Deposit ID (ZENODO_DEPOSIT_ID):'        "$(if $(strip $(ZENODO_DEPOSIT_ID)),$(ZENODO_DEPOSIT_ID),not configured)" \
 	    'Access token (ZENODO_ACCESS_TOKEN):'    '$(if $(strip $(ZENODO_ACCESS_TOKEN)),configured,not configured)' \
 	    'Artifacts (ZENODO_ARTIFACT_DIR):'        "$(ZENODO_ARTIFACT_DIR)" \
