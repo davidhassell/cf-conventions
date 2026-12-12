@@ -771,6 +771,12 @@ info:
 	    'CF Conformance (CONF_DOC_BUILD_DIR):'    "$(CONF_DOC_BUILD_DIR)" \
 	    'Configuration (BUILD_CONFIG_DIR):'       "$(BUILD_CONFIG_DIR)" \
 	    'Tests (TESTS_DIR):'                      "$(TESTS_DIR)"
+	@printf '\nDocument artifacts:\n'
+	@printf '  %-40s %s\n' \
+	    'CF Conventions HTML:'                   "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).html" \
+	    'CF Conventions PDF:'                    "$(MAIN_DOC_BUILD_DIR)/$(MAIN_DOC).pdf" \
+	    'CF Conformance HTML:'                   "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).html" \
+	    'CF Conformance PDF:'                    "$(CONF_DOC_BUILD_DIR)/$(CONF_DOC).pdf"
 	@printf '\nBuild provenance:\n'
 	@printf '  %-40s %s\n' \
 	    'Context (BUILD_CONTEXT):'                "$(BUILD_CONTEXT)" \
@@ -784,6 +790,8 @@ info:
 	@printf '\nBuild and validation tools:\n'
 	@printf '  %-40s %s\n' \
 	    'GNU Make:'                               "$(MAKE_VERSION)" \
+	    'Git:'                                   'git' \
+	    'GNU date:'                              'date' \
 	    'Ruby (RUBY):'                            "$(RUBY)" \
 	    'Python (PYTHON):'                        "$(PYTHON)" \
 	    'Bash (BASH):'                            "$(BASH)" \
@@ -807,6 +815,9 @@ info:
 	    'Exclusions (LYCHEE_EXCLUDE):'            "$(LYCHEE_EXCLUDE)"
 	@printf '\nZenodo configuration:\n'
 	@printf '  %-40s %s\n' \
+	    'Local record:'                          'zenodo-record.json' \
+	    'Deposit ID (ZENODO_DEPOSIT_ID):'        "$(if $(strip $(ZENODO_DEPOSIT_ID)),$(ZENODO_DEPOSIT_ID),not configured)" \
+	    'Access token (ZENODO_ACCESS_TOKEN):'    '$(if $(strip $(ZENODO_ACCESS_TOKEN)),configured,not configured)' \
 	    'Artifacts (ZENODO_ARTIFACT_DIR):'        "$(ZENODO_ARTIFACT_DIR)" \
 	    'Working directory (ZENODO_WORK_DIR):'    "$(ZENODO_WORK_DIR)" \
 	    'API dry run (ZENODO_DRY_RUN):'               "$(ZENODO_DRY_RUN)"
