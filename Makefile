@@ -71,8 +71,17 @@ LYCHEE ?= lychee
 
 # --- Build provenance ---
 
-# LOCAL or CI; AUTO values are resolved in Section 2.
-BUILD_CONTEXT ?= LOCAL
+# Identify a known CI environment; otherwise the context is unknown.
+# Explicit settings remain available for other build environments.
+ifeq ($(GITHUB_ACTIONS),true)
+  BUILD_CONTEXT ?= GitHub Actions
+else ifeq ($(CI),true)
+  BUILD_CONTEXT ?= CI
+else
+  BUILD_CONTEXT ?= UNKNOWN
+endif
+
+# AUTO values are resolved in Section 2.
 BUILD_REF ?= AUTO
 BUILD_REPOSITORY ?= AUTO
 BUILD_REVISION ?= AUTO
@@ -88,7 +97,7 @@ LYCHEE_REPORT_FILE ?= $(TESTS_DIR)/lychee.md
 
 # Interactive progress for local builds.
 # Detailed, non-interactive output for CI logs.
-ifeq ($(BUILD_CONTEXT),CI)
+ifneq ($(filter true,$(CI) $(GITHUB_ACTIONS)),)
   LYCHEE_DISPLAY_OPTS ?= --mode plain --no-progress -vv
 else
   LYCHEE_DISPLAY_OPTS ?= --mode color
@@ -191,9 +200,11 @@ PDF_THEME_DIR := $(THEMES_DIR)/pdf
 
 # --- Derived release attributes ---
 
-# Canonical version and release date, read from version.adoc.
+# Canonical release metadata, read from version.adoc.
 DOC_VERSION := $(shell sed -n 's/^:version:[[:space:]]*//p' version.adoc | head -n1)
 DOC_RELEASE_DATE_ISO := $(shell sed -n 's/^:release-date-iso:[[:space:]]*//p' version.adoc | head -n1)
+DOC_DOI := $(shell sed -n 's/^:doi:[[:space:]]*//p' version.adoc | head -n1)
+DOC_PUBLISHER := $(shell sed -n 's/^:publisher:[[:space:]]*//p' version.adoc | head -n1)
 
 # GNU date format strings: date only for FINAL, UTC time otherwise.
 ifeq ($(DOC_STATUS),FINAL)
@@ -217,38 +228,50 @@ ifeq ($(BUILD_TIMESTAMP),AUTO)
   override BUILD_TIMESTAMP != LC_ALL=C date -u +%Y-%m-%dT%H:%M:%SZ
 endif
 
-# Revision id (tag-aware, includes -dirty when applicable)
+# Git metadata describing the checked-out source, independent of CI.
+GIT_COMMIT := $(shell git rev-parse --verify HEAD 2>/dev/null || printf '%s\n' UNKNOWN)
+GIT_DESCRIPTION := $(shell git describe --tags --always --dirty 2>/dev/null || printf '%s\n' UNKNOWN)
+GIT_COMMIT_DATE := $(shell git show -s --format=%cI HEAD 2>/dev/null || printf '%s\n' UNKNOWN)
+# Determine the state of tracked files in the Git worktree.
+GIT_STATUS := $(shell git status --porcelain --untracked-files=no 2>/dev/null || printf '%s\n' UNKNOWN)
+
+ifeq ($(GIT_STATUS),UNKNOWN)
+  GIT_WORKTREE := UNKNOWN
+else
+  GIT_WORKTREE := $(if $(GIT_STATUS),dirty,clean)
+endif
+
+# Use a full commit ID and retain the dirty marker for modified tracked files.
+# Explicit revision values are preserved for externally managed builds.
 ifeq ($(BUILD_REVISION),AUTO)
-  override BUILD_REVISION != git describe --tags --always --dirty 2>/dev/null || \
-                    git rev-parse --short HEAD 2>/dev/null || printf "%s\n" "UNKNOWN"
+  ifeq ($(GIT_COMMIT),UNKNOWN)
+    override BUILD_REVISION := UNKNOWN
+  else ifeq ($(GIT_WORKTREE),dirty)
+    override BUILD_REVISION := $(GIT_COMMIT)-dirty
+  else ifeq ($(GIT_WORKTREE),UNKNOWN)
+    override BUILD_REVISION := $(GIT_COMMIT)-unknown
+  else
+    override BUILD_REVISION := $(GIT_COMMIT)
+  endif
 endif
 
-# Best-effort ref name for humans (branch or tag). Can be overridden by CI.
+# Git cannot identify the original branch when HEAD is detached.
 ifeq ($(BUILD_REF),AUTO)
-  override BUILD_REF != git symbolic-ref --quiet --short HEAD 2>/dev/null || \
-               git name-rev --name-only --tags --no-undefined HEAD 2>/dev/null || \
-               printf '%s\n' "DETACHED"
+  ifeq ($(GIT_COMMIT),UNKNOWN)
+    override BUILD_REF := UNKNOWN
+  else
+    override BUILD_REF != git symbolic-ref --quiet --short HEAD 2>/dev/null || printf '%s\n' DETACHED
+  endif
 endif
 
-# Repository provenance: remote URL of the current tracking branch, with explicit states.
+# Prefer the current branch's configured remote; fall back to origin when
+# there is no tracking remote (including detached CI checkouts).
 ifeq ($(BUILD_REPOSITORY),AUTO)
   override BUILD_REPOSITORY != ( \
     BR="$$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"; \
-    if test -z "$$BR"; then \
-      printf '%s\n' "DETACHED"; \
-      exit 0; \
-    fi; \
-    REM="$$(git config --get branch.$$BR.remote 2>/dev/null || true)"; \
-    if test -z "$$REM" || test "$$REM" = "."; then \
-      printf '%s\n' "UNTRACKED"; \
-      exit 0; \
-    fi; \
-    URL="$$(git remote get-url "$$REM" 2>/dev/null || true)"; \
-    if test -z "$$URL"; then \
-      printf '%s\n' "NO_REMOTE_URL"; \
-      exit 0; \
-    fi; \
-    printf '%s\n' "$$URL"; \
+    REM="$$(git config --get "branch.$$BR.remote" 2>/dev/null || true)"; \
+    if test -z "$$REM" || test "$$REM" = "."; then REM=origin; fi; \
+    git remote get-url "$$REM" 2>/dev/null || printf '%s\n' UNKNOWN; \
   )
 endif
 
@@ -735,9 +758,11 @@ info:
 	    'Verbosity (VERBOSE):'                    "$(VERBOSE)"
 	@printf '\nDocument configuration:\n'
 	@printf '  %-40s %s\n' \
-	    'CF version (version.adoc):'              "$(DOC_VERSION)" \
-	    'Release date (version.adoc):'            "$(DOC_RELEASE_DATE_ISO)" \
-	    'Rendering mode (DOC_STATUS):'            "$(DOC_STATUS)"
+	    'CF version (version.adoc):'          "$(DOC_VERSION)" \
+	    'Release date (version.adoc):'        "$(DOC_RELEASE_DATE_ISO)" \
+	    'DOI (version.adoc):'                 "$(DOC_DOI)" \
+	    'Publisher (version.adoc):'           "$(DOC_PUBLISHER)" \
+	    'Rendering mode (DOC_STATUS):'        "$(DOC_STATUS)"
 	@printf '\nBuild directories:\n'
 	@printf '  %-40s %s\n' \
 	    'Build (BUILD_DIR):'                      "$(BUILD_DIR)" \
@@ -752,7 +777,10 @@ info:
 	    'Repository (BUILD_REPOSITORY):'          "$(BUILD_REPOSITORY)" \
 	    'Ref (BUILD_REF):'                        "$(BUILD_REF)" \
 	    'Revision (BUILD_REVISION):'              "$(BUILD_REVISION)" \
-	    'Timestamp UTC (BUILD_TIMESTAMP):'            "$(BUILD_TIMESTAMP)"
+	    'Git description:'                       "$(GIT_DESCRIPTION)" \
+	    'Commit date:'                           "$(GIT_COMMIT_DATE)" \
+	    'Git worktree:'                           "$(GIT_WORKTREE)" \
+	    'Build time UTC (BUILD_TIMESTAMP):'      "$(BUILD_TIMESTAMP)"
 	@printf '\nBuild and validation tools:\n'
 	@printf '  %-40s %s\n' \
 	    'GNU Make:'                               "$(MAKE_VERSION)" \
@@ -781,4 +809,4 @@ info:
 	@printf '  %-40s %s\n' \
 	    'Artifacts (ZENODO_ARTIFACT_DIR):'        "$(ZENODO_ARTIFACT_DIR)" \
 	    'Working directory (ZENODO_WORK_DIR):'    "$(ZENODO_WORK_DIR)" \
-	    'Dry run (ZENODO_DRY_RUN):'               "$(ZENODO_DRY_RUN)"
+	    'API dry run (ZENODO_DRY_RUN):'               "$(ZENODO_DRY_RUN)"
